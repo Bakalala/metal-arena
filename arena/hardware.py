@@ -6,7 +6,6 @@ numpy-only test suite can run in CI.
 
 from __future__ import annotations
 
-import importlib
 import platform
 import re
 import subprocess
@@ -78,17 +77,14 @@ def os_version() -> str:
 
 
 def package_versions() -> dict:
+    """Installed versions of every package a backend may use (distribution metadata)."""
+    from importlib import metadata
+
     out = {"python": platform.python_version()}
-    for name in ["numpy", "mlx", "torch", "matplotlib", "tinygrad", "triton", "tilelang", "max", "mojo"]:
+    for dist in ["numpy", "mlx", "torch", "matplotlib", "tinygrad", "triton", "tilelang",
+                 "numba", "numba-metal", "mojo", "modular"]:
         try:
-            mod = importlib.import_module(name)
-            out[name] = getattr(mod, "__version__", "installed")
-        except Exception:
-            pass
-    if "mlx" in out:
-        try:
-            import mlx.core as mx
-            out["mlx"] = mx.__version__
+            out[dist] = metadata.version(dist)
         except Exception:
             pass
     return out

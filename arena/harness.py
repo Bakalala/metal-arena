@@ -16,7 +16,25 @@ REPS = 10
 TARGET_REP_S = 0.02  # each timed repetition runs enough calls to take ~20 ms
 MAX_INNER = 4000
 ROTATE_BYTES = 256 * 2**20  # rotate over input copies until ~this many input bytes
-MAX_COPIES = 16
+MAX_COPIES = 64
+
+
+def release_caches():
+    """Return framework buffer caches to the OS between benchmarks. Without
+    this, MLX's and PyTorch's caching allocators keep every freed buffer, and on
+    a 16 GB machine later rows slow down from memory pressure (we saw 2-4x)."""
+    import sys
+
+    if "mlx.core" in sys.modules:
+        try:
+            sys.modules["mlx.core"].clear_cache()
+        except Exception:
+            pass
+    if "torch" in sys.modules:
+        try:
+            sys.modules["torch"].mps.empty_cache()
+        except Exception:
+            pass
 
 
 def check(spec: KernelSpec, got: Dict[str, np.ndarray], ref: Dict[str, np.ndarray]) -> dict:
@@ -183,3 +201,4 @@ def bench_one(spec: KernelSpec, cfg_name: str, backend, ceilings=None, timing=Tr
             backend.sync()
         except Exception:
             pass
+        release_caches()

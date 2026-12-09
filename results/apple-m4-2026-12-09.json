@@ -1,5 +1,5 @@
 {
- "timestamp": "2026-12-09T18:10:02",
+ "timestamp": "2026-12-09T18:21:32",
  "machine": {
   "chip": "Apple M4",
   "gpu_cores": 10,
@@ -13,20 +13,29 @@
    "mlx": "0.32.5",
    "torch": "2.15.0",
    "matplotlib": "3.11.2",
-   "tinygrad": "installed",
-   "triton": "3.9.0",
-   "tilelang": "0.1.16"
-  }
+   "tinygrad": "0.14.0",
+   "triton": "3.9.0+gitfaeadbc2",
+   "tilelang": "0.1.16",
+   "numba": "0.67.0",
+   "numba-metal": "0.1.0.dev0"
+  },
+  "packages_note": "package list re-read from the same unchanged venv after the run (tinygrad was recorded as 'installed')"
  },
  "ceilings": {
-  "bw_read_kernel_gbps": 100.04582676426705,
-  "bw_copy_kernel_gbps": 95.4030882362577,
-  "bw_mlx_elementwise_gbps": 98.28750324064768,
-  "bw_read_only_gbps": 105.74830269360521,
-  "peak_bw_gbps": 105.74830269360521,
-  "peak_tflops_fp16": 3.6446248824943925,
-  "peak_tflops_fp32": 3.0639440121879793,
-  "method": "bandwidth = best of: float4 Metal copy kernel, MLX x+1 (both 2*512MiB moved), MLX sum and an unrolled float4 Metal read kernel (512MiB read, 3 launch shapes); compute = 2*4096^3 / time of an MLX 4096^3 matmul; median of 10"
+  "bw_read_kernel_gbps": 105.72920550274503,
+  "bw_copy_kernel_gbps": 97.77473692871945,
+  "bw_mlx_elementwise_gbps": 100.61416823414056,
+  "bw_read_only_gbps": 96.83382070449696,
+  "peak_bw_gbps": 111.7910304348535,
+  "peak_tflops_fp16": 3.7159556611183127,
+  "peak_tflops_fp32": 3.286528176289763,
+  "method": "bandwidth = best of: float4 Metal copy kernel, MLX x+1 (both 2*512MiB moved), MLX sum and float4 Metal read kernels (grid-stride and contiguous-chunk, 6 launch shapes; 512MiB read); compute = 2*4096^3 / time of an MLX 4096^3 matmul; median of 10",
+  "probe_peak_bw_gbps": 105.72920550274503,
+  "probe_peak_tflops_fp16": 3.6494596505335086,
+  "probe_peak_tflops_fp32": 3.1896128434917363,
+  "peak_bw_source": "gemv/lm_head/torch_compile",
+  "peak_tflops_fp16_source": "gemm/prefill/tinygrad",
+  "peak_tflops_fp32_source": "linear_bwd/train/torch_mps"
  },
  "backends": {
   "numpy": "NumPy reference (CPU, fp32)",
@@ -50,6 +59,7 @@
    "config": "decode",
    "backend": "mlx_ops",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -63,23 +73,24 @@
     "max_abs_err": 0.0016214847564697266
    },
    "timing": {
-    "median_s": 3.944602212868631e-06,
-    "min_s": 3.558705264533108e-06,
-    "max_s": 5.669510838660327e-06,
-    "latency_s": 0.00020716595463454723,
-    "scaling_ratio": 2.8347138840847133,
-    "scaling_suspect": true,
-    "inner": 88,
-    "reps": 10
+    "median_s": 2.0099263328677067e-06,
+    "min_s": 1.929385634010188e-06,
+    "max_s": 3.731648187434244e-06,
+    "latency_s": 0.00020441599190235138,
+    "marginal_s": 1.9271610761432737e-06,
+    "scaling_suspect": false,
+    "inner": 1805,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 8192.0,
     "bytes": 12288.0,
-    "gbps": 3.1151430073005524,
-    "gflops": 2.0767620048670348,
-    "ideal_s": 1.162004465982136e-07,
+    "gbps": 6.113656903269596,
+    "gflops": 4.075771268846397,
+    "ideal_s": 1.0991937324668335e-07,
     "bound": "memory",
-    "pct_of_roofline": 2.945808989791881
+    "pct_of_roofline": 5.468825968852971
    },
    "status": "ok"
   },
@@ -88,6 +99,7 @@
    "config": "decode",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -101,23 +113,24 @@
     "max_abs_err": 0.0009739398956298828
    },
    "timing": {
-    "median_s": 5.027052474679885e-06,
-    "min_s": 4.669377737521351e-06,
-    "max_s": 6.433441787474341e-06,
-    "latency_s": 0.00023112492635846138,
-    "scaling_ratio": 2.970768848390247,
-    "scaling_suspect": true,
-    "inner": 77,
-    "reps": 10
+    "median_s": 2.7076920973539657e-06,
+    "min_s": 2.6570449358018414e-06,
+    "max_s": 4.3378235901287156e-06,
+    "latency_s": 0.00023091700859367847,
+    "marginal_s": 2.567236745554922e-06,
+    "scaling_suspect": false,
+    "inner": 1559,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 8192.0,
     "bytes": 12288.0,
-    "gbps": 2.4443747229399033,
-    "gflops": 1.6295831486266021,
-    "ideal_s": 1.162004465982136e-07,
+    "gbps": 4.53818217071586,
+    "gflops": 3.02545478047724,
+    "ideal_s": 1.0991937324668335e-07,
     "bound": "memory",
-    "pct_of_roofline": 2.311502559073905
+    "pct_of_roofline": 4.059522622756838
    },
    "status": "ok"
   },
@@ -126,6 +139,7 @@
    "config": "decode",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -139,23 +153,24 @@
     "max_abs_err": 0.0009739398956298828
    },
    "timing": {
-    "median_s": 1.3662499259226025e-05,
-    "min_s": 1.1536462989170104e-05,
-    "max_s": 1.5539587184321136e-05,
-    "latency_s": 0.0001827090745791793,
-    "scaling_ratio": 1.8798427658151766,
+    "median_s": 3.843569237591081e-06,
+    "min_s": 3.7560313155844797e-06,
+    "max_s": 3.9162316794456004e-06,
+    "latency_s": 0.000186040997505188,
+    "marginal_s": 3.6910946475746245e-06,
     "scaling_suspect": false,
-    "inner": 80,
-    "reps": 10
+    "inner": 1437,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 8192.0,
     "bytes": 12288.0,
-    "gbps": 0.8993962061298666,
-    "gflops": 0.5995974707532444,
-    "ideal_s": 1.162004465982136e-07,
+    "gbps": 3.1970283974125526,
+    "gflops": 2.131352264941702,
+    "ideal_s": 1.0991937324668335e-07,
     "bound": "memory",
-    "pct_of_roofline": 0.8505065170982217
+    "pct_of_roofline": 2.859825502078746
    },
    "status": "ok"
   },
@@ -164,6 +179,7 @@
    "config": "decode",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -177,23 +193,24 @@
     "max_abs_err": 0.0009739398956298828
    },
    "timing": {
-    "median_s": 1.9605519467747056e-05,
-    "min_s": 1.808603947329057e-05,
-    "max_s": 2.148593534026053e-05,
-    "latency_s": 0.00021624995861202478,
-    "scaling_ratio": 1.4301827529236677,
+    "median_s": 1.1589123622829137e-05,
+    "min_s": 1.1129465334784367e-05,
+    "max_s": 1.229873383406756e-05,
+    "latency_s": 0.0002009579911828041,
+    "marginal_s": 1.0907965247319015e-05,
     "scaling_suspect": false,
-    "inner": 77,
-    "reps": 10
+    "inner": 849,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 8192.0,
     "bytes": 12288.0,
-    "gbps": 0.6267622758078372,
-    "gflops": 0.4178415172052248,
-    "ideal_s": 1.162004465982136e-07,
+    "gbps": 1.0603045061832082,
+    "gflops": 0.7068696707888054,
+    "ideal_s": 1.0991937324668335e-07,
     "bound": "memory",
-    "pct_of_roofline": 0.5926925159487582
+    "pct_of_roofline": 0.9484701071801134
    },
    "status": "ok"
   },
@@ -202,6 +219,7 @@
    "config": "decode",
    "backend": "tinygrad",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -215,23 +233,24 @@
     "max_abs_err": 0.0009739398956298828
    },
    "timing": {
-    "median_s": 0.00021232532722373994,
-    "min_s": 0.00019805607511303746,
-    "max_s": 0.00027411457715341105,
-    "latency_s": 0.00022341706790030003,
-    "scaling_ratio": 0.8843167897598454,
+    "median_s": 7.701346125358191e-05,
+    "min_s": 7.548119980268753e-05,
+    "max_s": 7.897607194116483e-05,
+    "latency_s": 0.00024770793970674276,
+    "marginal_s": 7.882142886139302e-05,
     "scaling_suspect": false,
-    "inner": 52,
-    "reps": 10
+    "inner": 195,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 8192.0,
     "bytes": 12288.0,
-    "gbps": 0.057873453726278244,
-    "gflops": 0.038582302484185496,
-    "ideal_s": 1.162004465982136e-07,
+    "gbps": 0.15955652167793566,
+    "gflops": 0.10637101445195711,
+    "ideal_s": 1.0991937324668335e-07,
     "bound": "memory",
-    "pct_of_roofline": 0.0547275485772671
+    "pct_of_roofline": 0.14272748095914334
    },
    "status": "ok"
   },
@@ -240,6 +259,7 @@
    "config": "decode",
    "backend": "triton_msl",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "one program per row, whole row in one block",
    "correctness": {
     "passed": true,
@@ -254,23 +274,24 @@
     "max_abs_err": 0.0009739398956298828
    },
    "timing": {
-    "median_s": 3.258898756524295e-05,
-    "min_s": 1.276388942597457e-05,
-    "max_s": 3.479577796418726e-05,
-    "latency_s": 0.00020999996922910213,
-    "scaling_ratio": 0.6640787735559276,
+    "median_s": 1.135803841411917e-05,
+    "min_s": 1.0826052495777005e-05,
+    "max_s": 1.3440697938391958e-05,
+    "latency_s": 0.0004515419714152813,
+    "marginal_s": 1.1047274582489102e-05,
     "scaling_suspect": false,
-    "inner": 81,
-    "reps": 10
+    "inner": 990,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 8192.0,
     "bytes": 12288.0,
-    "gbps": 0.3770598879575348,
-    "gflops": 0.2513732586383565,
-    "ideal_s": 1.162004465982136e-07,
+    "gbps": 1.081876953746238,
+    "gflops": 0.721251302497492,
+    "ideal_s": 1.0991937324668335e-07,
     "bound": "memory",
-    "pct_of_roofline": 0.3565635365798985
+    "pct_of_roofline": 0.9677672256332807
    },
    "status": "ok"
   },
@@ -279,6 +300,7 @@
    "config": "decode",
    "backend": "tilelang",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "hand-written threadgroup tree reduction (tl.reduce has no Metal impl)",
    "correctness": {
     "passed": true,
@@ -293,23 +315,24 @@
     "max_abs_err": 0.0009739398956298828
    },
    "timing": {
-    "median_s": 2.312500035696769e-05,
-    "min_s": 1.3030063408085063e-05,
-    "max_s": 2.364608859997007e-05,
-    "latency_s": 0.00018574995920062065,
-    "scaling_ratio": 0.7159782629981862,
+    "median_s": 5.193141816950382e-06,
+    "min_s": 5.14649298284443e-06,
+    "max_s": 5.233978346571029e-06,
+    "latency_s": 0.00017195800319314003,
+    "marginal_s": 4.892382730758982e-06,
     "scaling_suspect": false,
-    "inner": 79,
-    "reps": 10
+    "inner": 1706,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 8192.0,
     "bytes": 12288.0,
-    "gbps": 0.5313729647704657,
-    "gflops": 0.35424864318031046,
-    "ideal_s": 1.162004465982136e-07,
+    "gbps": 2.3661976570506984,
+    "gflops": 1.5774651047004655,
+    "ideal_s": 1.0991937324668335e-07,
     "bound": "memory",
-    "pct_of_roofline": 0.5024884099653723
+    "pct_of_roofline": 2.116625679042833
    },
    "status": "ok"
   },
@@ -318,6 +341,7 @@
    "config": "decode",
    "backend": "mojo",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -326,6 +350,7 @@
    "config": "decode",
    "backend": "numba_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "one 256-thread threadgroup per row, shared-memory tree reduction",
    "correctness": {
     "passed": true,
@@ -340,23 +365,24 @@
     "max_abs_err": 0.0009739398956298828
    },
    "timing": {
-    "median_s": 4.4415255029827864e-05,
-    "min_s": 4.2310728438956256e-05,
-    "max_s": 6.413066136192972e-05,
-    "latency_s": 0.0002801659284159541,
-    "scaling_ratio": 1.1928140704263848,
+    "median_s": 3.584694188041023e-05,
+    "min_s": 3.420189877712651e-05,
+    "max_s": 3.782363013140386e-05,
+    "latency_s": 0.00017974991351366043,
+    "marginal_s": 3.573008082330428e-05,
     "scaling_suspect": false,
-    "inner": 59,
-    "reps": 10
+    "inner": 395,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 8192.0,
     "bytes": 12288.0,
-    "gbps": 0.2766617008446258,
-    "gflops": 0.18444113389641723,
-    "ideal_s": 1.162004465982136e-07,
+    "gbps": 0.3427907474225909,
+    "gflops": 0.22852716494839398,
+    "ideal_s": 1.0991937324668335e-07,
     "bound": "memory",
-    "pct_of_roofline": 0.26162282873345455
+    "pct_of_roofline": 0.3066352873653429
    },
    "status": "ok"
   },
@@ -365,6 +391,7 @@
    "config": "prefill",
    "backend": "mlx_ops",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -378,23 +405,24 @@
     "max_abs_err": 0.0039272308349609375
    },
    "timing": {
-    "median_s": 0.00016613689201351787,
-    "min_s": 0.00014440028462558985,
-    "max_s": 0.00035877378624198694,
-    "latency_s": 0.0004389170790091157,
-    "scaling_ratio": 1.1433480181569378,
+    "median_s": 0.00016934693819482108,
+    "min_s": 0.0001681228774143573,
+    "max_s": 0.00017265773530365252,
+    "latency_s": 0.0004543750546872616,
+    "marginal_s": 0.00016642286524025572,
     "scaling_suspect": false,
-    "inner": 28,
-    "reps": 10
+    "inner": 98,
+    "reps": 10,
+    "input_copies": 32
    },
    "metrics": {
     "flops": 16777216.0,
     "bytes": 16781312.0,
-    "gbps": 101.00894386921945,
-    "gflops": 100.98428950166533,
-    "ideal_s": 0.00015869107657096038,
+    "gbps": 99.09427462275313,
+    "gflops": 99.07008758965017,
+    "ideal_s": 0.00015011322406388724,
     "bound": "memory",
-    "pct_of_roofline": 95.51826487644198
+    "pct_of_roofline": 88.64241991266067
    },
    "status": "ok"
   },
@@ -403,6 +431,7 @@
    "config": "prefill",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -416,23 +445,24 @@
     "max_abs_err": 0.001953125
    },
    "timing": {
-    "median_s": 0.0001408442867135531,
-    "min_s": 0.00013996929077333525,
-    "max_s": 0.000214258763375447,
-    "latency_s": 0.00045375002082437277,
-    "scaling_ratio": 1.3079850968461242,
+    "median_s": 0.00016932185782043605,
+    "min_s": 0.00016883290871711715,
+    "max_s": 0.000170494897804242,
+    "latency_s": 0.0004533750470727682,
+    "marginal_s": 0.00016528209576987334,
     "scaling_suspect": false,
-    "inner": 38,
-    "reps": 10
+    "inner": 98,
+    "reps": 10,
+    "input_copies": 32
    },
    "metrics": {
     "flops": 16777216.0,
     "bytes": 16781312.0,
-    "gbps": 119.14797817911898,
-    "gflops": 119.11889641729834,
-    "ideal_s": 0.00015869107657096038,
+    "gbps": 99.10895271298283,
+    "gflops": 99.08476209723645,
+    "ideal_s": 0.00015011322406388724,
     "bound": "memory",
-    "pct_of_roofline": 112.67129130605333
+    "pct_of_roofline": 88.6555498481954
    },
    "status": "ok"
   },
@@ -441,6 +471,7 @@
    "config": "prefill",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -454,23 +485,24 @@
     "max_abs_err": 0.001953125
    },
    "timing": {
-    "median_s": 0.00018089313222014385,
-    "min_s": 0.00017852895467987528,
-    "max_s": 0.0003436540010506692,
-    "latency_s": 0.0004214169457554817,
-    "scaling_ratio": 1.248159025220332,
+    "median_s": 0.0001678828584944021,
+    "min_s": 0.00016732035832971615,
+    "max_s": 0.00016893671698130246,
+    "latency_s": 0.00042095803655683994,
+    "marginal_s": 0.0001645098876906559,
     "scaling_suspect": false,
-    "inner": 23,
-    "reps": 10
+    "inner": 106,
+    "reps": 10,
+    "input_copies": 32
    },
    "metrics": {
     "flops": 16777216.0,
     "bytes": 16781312.0,
-    "gbps": 92.76920463501858,
-    "gflops": 92.7465614315441,
-    "ideal_s": 0.00015869107657096038,
+    "gbps": 99.95846002681422,
+    "gflops": 99.93406206244352,
+    "ideal_s": 0.00015011322406388724,
     "bound": "memory",
-    "pct_of_roofline": 87.72642422811057
+    "pct_of_roofline": 89.41545635458229
    },
    "status": "ok"
   },
@@ -479,6 +511,7 @@
    "config": "prefill",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -492,23 +525,24 @@
     "max_abs_err": 0.001953125
    },
    "timing": {
-    "median_s": 0.00019327777489605878,
-    "min_s": 0.00019125927550097307,
-    "max_s": 0.0004147175544251998,
-    "latency_s": 0.00043116696178913116,
-    "scaling_ratio": 1.3716217387396534,
+    "median_s": 0.0001794623651651926,
+    "min_s": 0.00017897266599159407,
+    "max_s": 0.0001808481193297813,
+    "latency_s": 0.00043529109098017216,
+    "marginal_s": 0.00017566012850563442,
     "scaling_suspect": false,
-    "inner": 18,
-    "reps": 10
+    "inner": 93,
+    "reps": 10,
+    "input_copies": 32
    },
    "metrics": {
     "flops": 16777216.0,
     "bytes": 16781312.0,
-    "gbps": 86.82484061617886,
-    "gflops": 86.80364831922594,
-    "ideal_s": 0.00015869107657096038,
+    "gbps": 93.50880884999502,
+    "gflops": 93.48598512315831,
+    "ideal_s": 0.00015011322406388724,
     "bound": "memory",
-    "pct_of_roofline": 82.10518599787353
+    "pct_of_roofline": 83.64607472196754
    },
    "status": "ok"
   },
@@ -517,6 +551,7 @@
    "config": "prefill",
    "backend": "tinygrad",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -530,186 +565,196 @@
     "max_abs_err": 0.001953125
    },
    "timing": {
-    "median_s": 0.000520024750585435,
-    "min_s": 0.0005041510303271934,
-    "max_s": 0.0006074153425288387,
-    "latency_s": 0.0005452500190585852,
-    "scaling_ratio": 0.9852795424535943,
-    "scaling_suspect": false,
-    "inner": 32,
-    "reps": 10
-   },
-   "metrics": {
-    "flops": 16777216.0,
-    "bytes": 16781312.0,
-    "gbps": 32.27021787156839,
-    "gflops": 32.26234132339374,
-    "ideal_s": 0.00015869107657096038,
-    "bound": "memory",
-    "pct_of_roofline": 30.516062243635265
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "rmsnorm",
-   "config": "prefill",
-   "backend": "triton_msl",
-   "category": "inference",
-   "note": "one program per row, whole row in one block",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "out": {
-      "max_abs_err": 0.001953125,
-      "rtol": 0.01,
-      "atol": 0.01,
-      "passed": true
-     }
-    },
-    "max_abs_err": 0.001953125
-   },
-   "timing": {
-    "median_s": 0.00027026226470137346,
-    "min_s": 0.00026817767716505946,
-    "max_s": 0.00027181370430352054,
-    "latency_s": 0.0005248329835012555,
-    "scaling_ratio": 1.111613244613136,
-    "scaling_suspect": false,
-    "inner": 34,
-    "reps": 10
-   },
-   "metrics": {
-    "flops": 16777216.0,
-    "bytes": 16781312.0,
-    "gbps": 62.09269362314612,
-    "gflops": 62.07753797422663,
-    "ideal_s": 0.00015869107657096038,
-    "bound": "memory",
-    "pct_of_roofline": 58.717437577275625
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "rmsnorm",
-   "config": "prefill",
-   "backend": "tilelang",
-   "category": "inference",
-   "note": "hand-written threadgroup tree reduction (tl.reduce has no Metal impl)",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "out": {
-      "max_abs_err": 0.001953125,
-      "rtol": 0.01,
-      "atol": 0.01,
-      "passed": true
-     }
-    },
-    "max_abs_err": 0.001953125
-   },
-   "timing": {
-    "median_s": 0.0001749540358011065,
-    "min_s": 0.00017310203663234054,
-    "max_s": 0.00021779020959190252,
-    "latency_s": 0.0004353340482339263,
-    "scaling_ratio": 1.2680204473833048,
-    "scaling_suspect": false,
-    "inner": 29,
-    "reps": 10
-   },
-   "metrics": {
-    "flops": 16777216.0,
-    "bytes": 16781312.0,
-    "gbps": 95.91840464359191,
-    "gflops": 95.8949927801202,
-    "ideal_s": 0.00015869107657096038,
-    "bound": "memory",
-    "pct_of_roofline": 90.70443893695919
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "rmsnorm",
-   "config": "prefill",
-   "backend": "mojo",
-   "category": "inference",
-   "status": "unavailable",
-   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
-  },
-  {
-   "kernel": "rmsnorm",
-   "config": "prefill",
-   "backend": "numba_metal",
-   "category": "inference",
-   "note": "one 256-thread threadgroup per row, shared-memory tree reduction",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "out": {
-      "max_abs_err": 0.001953125,
-      "rtol": 0.01,
-      "atol": 0.01,
-      "passed": true
-     }
-    },
-    "max_abs_err": 0.001953125
-   },
-   "timing": {
-    "median_s": 0.00021200638730078936,
-    "min_s": 0.00020589745746782192,
-    "max_s": 0.0005013141601991195,
-    "latency_s": 0.00048408296424895525,
-    "scaling_ratio": 1.3349975097755722,
-    "scaling_suspect": false,
-    "inner": 13,
-    "reps": 10
-   },
-   "metrics": {
-    "flops": 16777216.0,
-    "bytes": 16781312.0,
-    "gbps": 79.15474723971923,
-    "gflops": 79.1354270670954,
-    "ideal_s": 0.00015869107657096038,
-    "bound": "memory",
-    "pct_of_roofline": 74.8520262013679
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "softmax",
-   "config": "decode",
-   "backend": "mlx_ops",
-   "category": "inference",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "out": {
-      "max_abs_err": 2.9802322387695312e-08,
-      "rtol": 0.0001,
-      "atol": 1e-06,
-      "passed": true
-     }
-    },
-    "max_abs_err": 2.9802322387695312e-08
-   },
-   "timing": {
-    "median_s": 2.3158969214329353e-05,
-    "min_s": 2.0511537933578857e-05,
-    "max_s": 2.7284615386563998e-05,
-    "latency_s": 0.00020112504716962576,
-    "scaling_ratio": 0.8985667223893008,
+    "median_s": 0.00026645769114391163,
+    "min_s": 0.00026513461489230394,
+    "max_s": 0.00026935833828667036,
+    "latency_s": 0.0005212909309193492,
+    "marginal_s": 0.0002633970995832767,
     "scaling_suspect": false,
     "inner": 65,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 32
+   },
+   "metrics": {
+    "flops": 16777216.0,
+    "bytes": 16781312.0,
+    "gbps": 62.979274225327394,
+    "gflops": 62.963902178896994,
+    "ideal_s": 0.00015011322406388724,
+    "bound": "memory",
+    "pct_of_roofline": 56.33660766909982
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "prefill",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "one program per row, whole row in one block",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.001953125,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.001953125
+   },
+   "timing": {
+    "median_s": 0.0002678289099342444,
+    "min_s": 0.0002671515138706926,
+    "max_s": 0.00026938636349796343,
+    "latency_s": 0.0005301249912008643,
+    "marginal_s": 0.0002628208207897842,
+    "scaling_suspect": false,
+    "inner": 66,
+    "reps": 10,
+    "input_copies": 32
+   },
+   "metrics": {
+    "flops": 16777216.0,
+    "bytes": 16781312.0,
+    "gbps": 62.65683567961367,
+    "gflops": 62.64154233431721,
+    "ideal_s": 0.00015011322406388724,
+    "bound": "memory",
+    "pct_of_roofline": 56.048177958362324
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "prefill",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "hand-written threadgroup tree reduction (tl.reduce has no Metal impl)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.001953125,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.001953125
+   },
+   "timing": {
+    "median_s": 0.00017877535783159345,
+    "min_s": 0.00017838315208159062,
+    "max_s": 0.00017973686993608007,
+    "latency_s": 0.0004300420405343175,
+    "marginal_s": 0.00017501630287185526,
+    "scaling_suspect": false,
+    "inner": 92,
+    "reps": 10,
+    "input_copies": 32
+   },
+   "metrics": {
+    "flops": 16777216.0,
+    "bytes": 16781312.0,
+    "gbps": 93.86814941133,
+    "gflops": 93.8452379762772,
+    "ideal_s": 0.00015011322406388724,
+    "bound": "memory",
+    "pct_of_roofline": 83.96751425064635
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "prefill",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "prefill",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "one 256-thread threadgroup per row, shared-memory tree reduction",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.001953125,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.001953125
+   },
+   "timing": {
+    "median_s": 0.00018994963809765958,
+    "min_s": 0.00018950228599810994,
+    "max_s": 0.0001916556816118268,
+    "latency_s": 0.000491625047288835,
+    "marginal_s": 0.00018631340767108443,
+    "scaling_suspect": false,
+    "inner": 91,
+    "reps": 10,
+    "input_copies": 32
+   },
+   "metrics": {
+    "flops": 16777216.0,
+    "bytes": 16781312.0,
+    "gbps": 88.34611199086442,
+    "gflops": 88.32454838041998,
+    "ideal_s": 0.00015011322406388724,
+    "bound": "memory",
+    "pct_of_roofline": 79.02790737969656
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "decode",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 2.9802322387695312e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.9802322387695312e-08
+   },
+   "timing": {
+    "median_s": 1.0314691768637104e-05,
+    "min_s": 1.0010324428505439e-05,
+    "max_s": 1.6523543587568717e-05,
+    "latency_s": 0.0002216249704360962,
+    "marginal_s": 9.603031043786195e-06,
+    "scaling_suspect": false,
+    "inner": 561,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 655360.0,
     "bytes": 1048576.0,
-    "gbps": 45.27731740975783,
-    "gflops": 28.298323381098644,
-    "ideal_s": 9.91577144304756e-06,
+    "gbps": 101.65849096802918,
+    "gflops": 63.53655685501824,
+    "ideal_s": 9.379786517050312e-06,
     "bound": "memory",
-    "pct_of_roofline": 42.81611738104599
+    "pct_of_roofline": 90.93617848640453
    },
    "status": "ok"
   },
@@ -718,6 +763,7 @@
    "config": "decode",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -731,23 +777,24 @@
     "max_abs_err": 2.9802322387695312e-08
    },
    "timing": {
-    "median_s": 1.8878059242578113e-05,
-    "min_s": 1.6549028634258054e-05,
-    "max_s": 2.2070456693387206e-05,
-    "latency_s": 0.0002975000534206629,
-    "scaling_ratio": 1.7596151544105325,
+    "median_s": 1.200694594086266e-05,
+    "min_s": 1.1391431899924933e-05,
+    "max_s": 1.4723884980216133e-05,
+    "latency_s": 0.0002249159151688218,
+    "marginal_s": 1.1407034253352322e-05,
     "scaling_suspect": false,
-    "inner": 68,
-    "reps": 10
+    "inner": 426,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 655360.0,
     "bytes": 1048576.0,
-    "gbps": 55.54469273170898,
-    "gflops": 34.715432957318114,
-    "ideal_s": 9.91577144304756e-06,
+    "gbps": 87.33078379502251,
+    "gflops": 54.58173987188907,
+    "ideal_s": 9.379786517050312e-06,
     "bound": "memory",
-    "pct_of_roofline": 52.52537517566026
+    "pct_of_roofline": 78.11966975822334
    },
    "status": "ok"
   },
@@ -756,6 +803,7 @@
    "config": "decode",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -769,23 +817,24 @@
     "max_abs_err": 1.4901161193847656e-08
    },
    "timing": {
-    "median_s": 5.080628110782096e-05,
-    "min_s": 1.6454666477154222e-05,
-    "max_s": 5.4352351039517344e-05,
-    "latency_s": 0.00021520897280424833,
-    "scaling_ratio": 0.5217057911547078,
+    "median_s": 1.4968211150423077e-05,
+    "min_s": 1.4763648605680672e-05,
+    "max_s": 1.5719288685118203e-05,
+    "latency_s": 0.00022708403412252665,
+    "marginal_s": 1.4299928242790288e-05,
     "scaling_suspect": false,
-    "inner": 57,
-    "reps": 10
+    "inner": 464,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 655360.0,
     "bytes": 1048576.0,
-    "gbps": 20.638707993106493,
-    "gflops": 12.899192495691558,
-    "ideal_s": 9.91577144304756e-06,
+    "gbps": 70.05352807107894,
+    "gflops": 43.78345504442435,
+    "ideal_s": 9.379786517050312e-06,
     "bound": "memory",
-    "pct_of_roofline": 19.51682198900631
+    "pct_of_roofline": 62.664712722102344
    },
    "status": "ok"
   },
@@ -794,6 +843,7 @@
    "config": "decode",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -807,23 +857,24 @@
     "max_abs_err": 1.4901161193847656e-08
    },
    "timing": {
-    "median_s": 4.4292869869673595e-05,
-    "min_s": 1.916123142438954e-05,
-    "max_s": 4.4705305734406345e-05,
-    "latency_s": 0.00020791601855307817,
-    "scaling_ratio": 0.6276179366063174,
+    "median_s": 1.8548449616908103e-05,
+    "min_s": 1.807797216456528e-05,
+    "max_s": 1.8703100784111393e-05,
+    "latency_s": 0.0005354579770937562,
+    "marginal_s": 1.7367855382098023e-05,
     "scaling_suspect": false,
-    "inner": 69,
-    "reps": 10
+    "inner": 645,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 655360.0,
     "bytes": 1048576.0,
-    "gbps": 23.673697439007853,
-    "gflops": 14.79606089937991,
-    "ideal_s": 9.91577144304756e-06,
+    "gbps": 56.53173292953583,
+    "gflops": 35.33233308095989,
+    "ideal_s": 9.379786517050312e-06,
     "bound": "memory",
-    "pct_of_roofline": 22.386834432321766
+    "pct_of_roofline": 50.56911338023656
    },
    "status": "ok"
   },
@@ -832,6 +883,7 @@
    "config": "decode",
    "backend": "tinygrad",
    "category": "inference",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -845,23 +897,24 @@
     "max_abs_err": 2.9802322387695312e-08
    },
    "timing": {
-    "median_s": 0.00024753966135904193,
-    "min_s": 0.0002465282262663447,
-    "max_s": 0.00028136625863431445,
-    "latency_s": 0.00028533395379781723,
-    "scaling_ratio": 0.9969335708922734,
+    "median_s": 6.73615305468139e-05,
+    "min_s": 5.948401028008172e-05,
+    "max_s": 6.971443942136536e-05,
+    "latency_s": 0.00026245799381285906,
+    "marginal_s": 6.791051702211367e-05,
     "scaling_suspect": false,
-    "inner": 62,
-    "reps": 10
+    "inner": 198,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 655360.0,
     "bytes": 1048576.0,
-    "gbps": 4.235991898199704,
-    "gflops": 2.647494936374815,
-    "ideal_s": 9.91577144304756e-06,
+    "gbps": 15.566392145310244,
+    "gflops": 9.728995090818904,
+    "ideal_s": 9.379786517050312e-06,
     "bound": "memory",
-    "pct_of_roofline": 4.005730390276857
+    "pct_of_roofline": 13.924544826860323
    },
    "status": "ok"
   },
@@ -870,37 +923,39 @@
    "config": "decode",
    "backend": "triton_msl",
    "category": "inference",
+   "compute_dtype": "fp32",
    "note": "one program per row, whole row in one block",
    "correctness": {
     "passed": true,
     "outputs": {
      "out": {
-      "max_abs_err": 2.9802322387695312e-08,
+      "max_abs_err": 1.4901161193847656e-08,
       "rtol": 0.0001,
       "atol": 1e-06,
       "passed": true
      }
     },
-    "max_abs_err": 2.9802322387695312e-08
+    "max_abs_err": 1.4901161193847656e-08
    },
    "timing": {
-    "median_s": 2.4903512032898633e-05,
-    "min_s": 1.758334263669033e-05,
-    "max_s": 2.7191342700174764e-05,
-    "latency_s": 0.0002383749233558774,
-    "scaling_ratio": 1.052483271963112,
+    "median_s": 2.4483143263105446e-05,
+    "min_s": 2.4170085800214465e-05,
+    "max_s": 2.4795563107726113e-05,
+    "latency_s": 0.00023929099552333355,
+    "marginal_s": 2.420695679873683e-05,
     "scaling_suspect": false,
-    "inner": 76,
-    "reps": 10
+    "inner": 524,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 655360.0,
     "bytes": 1048576.0,
-    "gbps": 42.10554714591199,
-    "gflops": 26.315966966194996,
-    "ideal_s": 9.91577144304756e-06,
+    "gbps": 42.828487695864524,
+    "gflops": 26.76780480991533,
+    "ideal_s": 9.379786517050312e-06,
     "bound": "memory",
-    "pct_of_roofline": 39.816759298641855
+    "pct_of_roofline": 38.31120218613865
    },
    "status": "ok"
   },
@@ -909,6 +964,7 @@
    "config": "decode",
    "backend": "tilelang",
    "category": "inference",
+   "compute_dtype": "fp32",
    "note": "hand-written threadgroup tree reduction (tl.reduce has no Metal impl)",
    "correctness": {
     "passed": true,
@@ -923,23 +979,24 @@
     "max_abs_err": 1.4901161193847656e-08
    },
    "timing": {
-    "median_s": 4.782439126367015e-05,
-    "min_s": 1.557885843794793e-05,
-    "max_s": 4.813914295352463e-05,
-    "latency_s": 0.0002215000567957759,
-    "scaling_ratio": 0.5511860543258131,
+    "median_s": 1.9749765034022748e-05,
+    "min_s": 1.9327223588033277e-05,
+    "max_s": 1.9795426755751433e-05,
+    "latency_s": 0.00021962495520710945,
+    "marginal_s": 1.9245195718374765e-05,
     "scaling_suspect": false,
-    "inner": 56,
-    "reps": 10
+    "inner": 532,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 655360.0,
     "bytes": 1048576.0,
-    "gbps": 21.92554828808771,
-    "gflops": 13.70346768005482,
-    "ideal_s": 9.91577144304756e-06,
+    "gbps": 53.09308734527359,
+    "gflops": 33.183179590795994,
+    "ideal_s": 9.379786517050312e-06,
     "bound": "memory",
-    "pct_of_roofline": 20.7337117756062
+    "pct_of_roofline": 47.49315498635976
    },
    "status": "ok"
   },
@@ -948,6 +1005,7 @@
    "config": "decode",
    "backend": "mojo",
    "category": "inference",
+   "compute_dtype": "fp32",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -956,6 +1014,7 @@
    "config": "decode",
    "backend": "numba_metal",
    "category": "inference",
+   "compute_dtype": "fp32",
    "note": "one 256-thread threadgroup per row, shared-memory tree reduction",
    "correctness": {
     "passed": true,
@@ -970,23 +1029,24 @@
     "max_abs_err": 1.4901161193847656e-08
    },
    "timing": {
-    "median_s": 4.1334032236287994e-05,
-    "min_s": 3.9104867028072476e-05,
-    "max_s": 5.937013387059172e-05,
-    "latency_s": 0.0002752499422058463,
-    "scaling_ratio": 1.188689428794411,
+    "median_s": 3.247890822478471e-05,
+    "min_s": 3.202171203571721e-05,
+    "max_s": 3.280624557776428e-05,
+    "latency_s": 0.00026487489230930805,
+    "marginal_s": 3.202695387228095e-05,
     "scaling_suspect": false,
-    "inner": 60,
-    "reps": 10
+    "inner": 403,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 655360.0,
     "bytes": 1048576.0,
-    "gbps": 25.368345241658606,
-    "gflops": 15.855215776036628,
-    "ideal_s": 9.91577144304756e-06,
+    "gbps": 32.28482905714885,
+    "gflops": 20.17801816071803,
+    "ideal_s": 9.379786517050312e-06,
     "bound": "memory",
-    "pct_of_roofline": 23.989363985501278
+    "pct_of_roofline": 28.87962382273854
    },
    "status": "ok"
   },
@@ -995,6 +1055,7 @@
    "config": "prefill",
    "backend": "mlx_ops",
    "category": "inference",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1008,23 +1069,24 @@
     "max_abs_err": 5.960464477539063e-08
    },
    "timing": {
-    "median_s": 0.0013728384947171435,
-    "min_s": 0.0013691353815374896,
-    "max_s": 0.023421109377522953,
-    "latency_s": 0.001669083023443818,
-    "scaling_ratio": 1.103977610182697,
+    "median_s": 0.0013480545379794561,
+    "min_s": 0.0013427403845036258,
+    "max_s": 0.001369201927445829,
+    "latency_s": 0.001659541972912848,
+    "marginal_s": 0.0013202958973124624,
     "scaling_suspect": false,
-    "inner": 8,
-    "reps": 10
+    "inner": 13,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 134217728.0,
-    "gbps": 97.76658253427976,
-    "gflops": 61.10411408392485,
-    "ideal_s": 0.0012692187447100878,
+    "gbps": 99.56401927267237,
+    "gflops": 62.22751204542022,
+    "ideal_s": 0.00120061267418244,
     "bound": "memory",
-    "pct_of_roofline": 92.45215293672216
+    "pct_of_roofline": 89.06261878558632
    },
    "status": "ok"
   },
@@ -1033,6 +1095,7 @@
    "config": "prefill",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1046,23 +1109,24 @@
     "max_abs_err": 1.1920928955078125e-07
    },
    "timing": {
-    "median_s": 0.001404739625286311,
-    "min_s": 0.0013073125010123476,
-    "max_s": 0.0014284843782661483,
-    "latency_s": 0.0017299589235335588,
-    "scaling_ratio": 1.1099626353573782,
+    "median_s": 0.0013805277509770046,
+    "min_s": 0.0013752222488013406,
+    "max_s": 0.0014023299154359847,
+    "latency_s": 0.0016884589567780495,
+    "marginal_s": 0.0013541064432097806,
     "scaling_suspect": false,
-    "inner": 8,
-    "reps": 10
+    "inner": 12,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 134217728.0,
-    "gbps": 95.54633868368599,
-    "gflops": 59.71646167730374,
-    "ideal_s": 0.0012692187447100878,
+    "gbps": 97.22204273330516,
+    "gflops": 60.76377670831572,
+    "ideal_s": 0.00120061267418244,
     "bound": "memory",
-    "pct_of_roofline": 90.35259786676826
+    "pct_of_roofline": 86.96765952968072
    },
    "status": "ok"
   },
@@ -1071,6 +1135,7 @@
    "config": "prefill",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1084,23 +1149,24 @@
     "max_abs_err": 1.1920928955078125e-07
    },
    "timing": {
-    "median_s": 0.0014605792006477714,
-    "min_s": 0.001429354096762836,
-    "max_s": 0.0015516417101025582,
-    "latency_s": 0.001727958908304572,
-    "scaling_ratio": 1.077298307981303,
+    "median_s": 0.001387733992977211,
+    "min_s": 0.00136873392889706,
+    "max_s": 0.0014584487698112542,
+    "latency_s": 0.0016854170244187117,
+    "marginal_s": 0.001370616687927395,
     "scaling_suspect": false,
-    "inner": 10,
-    "reps": 10
+    "inner": 13,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 134217728.0,
-    "gbps": 91.89349536161681,
-    "gflops": 57.43343460101052,
-    "ideal_s": 0.0012692187447100878,
+    "gbps": 96.71718692431287,
+    "gflops": 60.44824182769554,
+    "ideal_s": 0.00120061267418244,
     "bound": "memory",
-    "pct_of_roofline": 86.89831706128537
+    "pct_of_roofline": 86.51605280682608
    },
    "status": "ok"
   },
@@ -1109,6 +1175,7 @@
    "config": "prefill",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1122,23 +1189,24 @@
     "max_abs_err": 5.960464477539063e-08
    },
    "timing": {
-    "median_s": 0.001348632546565072,
-    "min_s": 0.0013419470051303506,
-    "max_s": 0.001377170460975983,
-    "latency_s": 0.0016798749566078186,
-    "scaling_ratio": 1.1021656732596483,
+    "median_s": 0.0013337756166807734,
+    "min_s": 0.00132169877178967,
+    "max_s": 0.0013488109241454648,
+    "latency_s": 0.0016605840064585209,
+    "marginal_s": 0.0013133415952324868,
     "scaling_suspect": false,
-    "inner": 11,
-    "reps": 10
+    "inner": 13,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 134217728.0,
-    "gbps": 99.52134726530859,
-    "gflops": 62.20084204081787,
-    "ideal_s": 0.0012692187447100878,
+    "gbps": 100.62991579799117,
+    "gflops": 62.893697373744494,
+    "ideal_s": 0.00120061267418244,
     "bound": "memory",
-    "pct_of_roofline": 94.1115315615622
+    "pct_of_roofline": 90.01609110011157
    },
    "status": "ok"
   },
@@ -1147,6 +1215,7 @@
    "config": "prefill",
    "backend": "tinygrad",
    "category": "inference",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1160,23 +1229,24 @@
     "max_abs_err": 1.1622905731201172e-06
    },
    "timing": {
-    "median_s": 0.003355633211322129,
-    "min_s": 0.0033271915977820753,
-    "max_s": 0.003444924997165799,
-    "latency_s": 0.003339083050377667,
-    "scaling_ratio": null,
+    "median_s": 0.0029730069994305572,
+    "min_s": 0.0029585278243757784,
+    "max_s": 0.0029796666737335422,
+    "latency_s": 0.003292832989245653,
+    "marginal_s": null,
     "scaling_suspect": false,
-    "inner": 5,
-    "reps": 10
+    "inner": 6,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 134217728.0,
-    "gbps": 39.99773501678923,
-    "gflops": 24.998584385493267,
-    "ideal_s": 0.0012692187447100878,
+    "gbps": 45.14544635303844,
+    "gflops": 28.215903970649023,
+    "ideal_s": 0.00120061267418244,
     "bound": "memory",
-    "pct_of_roofline": 37.82352434788342
+    "pct_of_roofline": 40.38378229221803
    },
    "status": "ok"
   },
@@ -1185,37 +1255,39 @@
    "config": "prefill",
    "backend": "triton_msl",
    "category": "inference",
+   "compute_dtype": "fp32",
    "note": "one program per row, whole row in one block",
    "correctness": {
     "passed": true,
     "outputs": {
      "out": {
-      "max_abs_err": 1.7881393432617188e-07,
+      "max_abs_err": 1.1920928955078125e-07,
       "rtol": 0.0001,
       "atol": 1e-06,
       "passed": true
      }
     },
-    "max_abs_err": 1.7881393432617188e-07
+    "max_abs_err": 1.1920928955078125e-07
    },
    "timing": {
-    "median_s": 0.0019516725691833667,
-    "min_s": 0.001896982131126736,
-    "max_s": 0.0020737560033532126,
-    "latency_s": 0.0022886249935254455,
-    "scaling_ratio": null,
+    "median_s": 0.0014030694146640599,
+    "min_s": 0.0014004549205613632,
+    "max_s": 0.0014313368301372975,
+    "latency_s": 0.0017097080126404762,
+    "marginal_s": 0.0013811018887079423,
     "scaling_suspect": false,
-    "inner": 7,
-    "reps": 10
+    "inner": 12,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 134217728.0,
-    "gbps": 68.77061763293645,
-    "gflops": 42.98163602058527,
-    "ideal_s": 0.0012692187447100878,
+    "gbps": 95.66007682673067,
+    "gflops": 59.78754801670667,
+    "ideal_s": 0.00120061267418244,
     "bound": "memory",
-    "pct_of_roofline": 65.03236069158689
+    "pct_of_roofline": 85.57044018167166
    },
    "status": "ok"
   },
@@ -1224,6 +1296,7 @@
    "config": "prefill",
    "backend": "tilelang",
    "category": "inference",
+   "compute_dtype": "fp32",
    "note": "hand-written threadgroup tree reduction (tl.reduce has no Metal impl)",
    "correctness": {
     "passed": true,
@@ -1238,23 +1311,24 @@
     "max_abs_err": 1.1920928955078125e-07
    },
    "timing": {
-    "median_s": 0.0014171515464444053,
-    "min_s": 0.0014110416364432735,
-    "max_s": 0.0014225909147750247,
-    "latency_s": 0.0017069169552996755,
-    "scaling_ratio": 1.091773512435586,
+    "median_s": 0.0013992853032854886,
+    "min_s": 0.0013919166969851805,
+    "max_s": 0.0014105480737411059,
+    "latency_s": 0.0016865419456735253,
+    "marginal_s": 0.001377629197668284,
     "scaling_suspect": false,
-    "inner": 11,
-    "reps": 10
+    "inner": 13,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 134217728.0,
-    "gbps": 94.70950960519968,
-    "gflops": 59.19344350324981,
-    "ideal_s": 0.0012692187447100878,
+    "gbps": 95.91877202230307,
+    "gflops": 59.94923251393942,
+    "ideal_s": 0.00120061267418244,
     "bound": "memory",
-    "pct_of_roofline": 89.5612574318197
+    "pct_of_roofline": 85.80184979885303
    },
    "status": "ok"
   },
@@ -1263,6 +1337,7 @@
    "config": "prefill",
    "backend": "mojo",
    "category": "inference",
+   "compute_dtype": "fp32",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -1271,6 +1346,7 @@
    "config": "prefill",
    "backend": "numba_metal",
    "category": "inference",
+   "compute_dtype": "fp32",
    "note": "one 256-thread threadgroup per row, shared-memory tree reduction",
    "correctness": {
     "passed": true,
@@ -1285,23 +1361,24 @@
     "max_abs_err": 1.1920928955078125e-07
    },
    "timing": {
-    "median_s": 0.001456318179738115,
-    "min_s": 0.0014275113671002064,
-    "max_s": 0.0014805833660912785,
-    "latency_s": 0.0016871249536052346,
-    "scaling_ratio": 1.068261756786602,
+    "median_s": 0.001391881458962766,
+    "min_s": 0.0013824583819279303,
+    "max_s": 0.0014261698457770622,
+    "latency_s": 0.0017117919633165002,
+    "marginal_s": 0.0013720250921323896,
     "scaling_suspect": false,
-    "inner": 11,
-    "reps": 10
+    "inner": 13,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 134217728.0,
-    "gbps": 92.16236524914902,
-    "gflops": 57.60147828071813,
-    "ideal_s": 0.0012692187447100878,
+    "gbps": 96.4289933857007,
+    "gflops": 60.26812086606294,
+    "ideal_s": 0.00120061267418244,
     "bound": "memory",
-    "pct_of_roofline": 87.15257162678057
+    "pct_of_roofline": 86.25825615042965
    },
    "status": "ok"
   },
@@ -1310,6 +1387,7 @@
    "config": "decode",
    "backend": "mlx_ops",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1323,23 +1401,24 @@
     "max_abs_err": 0.005608558654785156
    },
    "timing": {
-    "median_s": 5.670790100631155e-06,
-    "min_s": 4.762346729820157e-06,
-    "max_s": 1.0365739545244493e-05,
-    "latency_s": 0.00022408307995647192,
-    "scaling_ratio": 2.8244211281844884,
-    "scaling_suspect": true,
-    "inner": 81,
-    "reps": 10
+    "median_s": 2.5811122780680316e-06,
+    "min_s": 2.4871769451881097e-06,
+    "max_s": 5.4116325926859074e-06,
+    "latency_s": 0.00022612500470131636,
+    "marginal_s": 2.4364734682339155e-06,
+    "scaling_suspect": false,
+    "inner": 1407,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 40960.0,
     "bytes": 49152.0,
-    "gbps": 8.667575263371045,
-    "gflops": 7.222979386142538,
-    "ideal_s": 4.648017863928544e-07,
+    "gbps": 19.042953077884075,
+    "gflops": 15.869127564903396,
+    "ideal_s": 4.396774929867334e-07,
     "bound": "memory",
-    "pct_of_roofline": 8.19642021913529
+    "pct_of_roofline": 17.034419491268043
    },
    "status": "ok"
   },
@@ -1348,6 +1427,7 @@
    "config": "decode",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1361,23 +1441,24 @@
     "max_abs_err": 0.0038003921508789062
    },
    "timing": {
-    "median_s": 6.367428252449283e-06,
-    "min_s": 5.521102469753135e-06,
-    "max_s": 7.443727211809004e-06,
-    "latency_s": 0.00023070804309099913,
-    "scaling_ratio": 2.695667770024933,
-    "scaling_suspect": true,
-    "inner": 77,
-    "reps": 10
+    "median_s": 2.8622150900307606e-06,
+    "min_s": 2.741347018270374e-06,
+    "max_s": 5.541316175204331e-06,
+    "latency_s": 0.00022549997083842754,
+    "marginal_s": 2.667393931361877e-06,
+    "scaling_suspect": false,
+    "inner": 1069,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 40960.0,
     "bytes": 49152.0,
-    "gbps": 7.719286036885187,
-    "gflops": 6.43273836407099,
-    "ideal_s": 4.648017863928544e-07,
+    "gbps": 17.17271359905791,
+    "gflops": 14.31059466588159,
+    "ideal_s": 4.396774929867334e-07,
     "bound": "memory",
-    "pct_of_roofline": 7.299678425337021
+    "pct_of_roofline": 15.36144137168979
    },
    "status": "ok"
   },
@@ -1386,6 +1467,7 @@
    "config": "decode",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1399,23 +1481,24 @@
     "max_abs_err": 0.0045680999755859375
    },
    "timing": {
-    "median_s": 1.34843748211014e-05,
-    "min_s": 1.0812977879223498e-05,
-    "max_s": 1.4436079337346284e-05,
-    "latency_s": 0.0002169579965993762,
-    "scaling_ratio": 1.8868640740914064,
+    "median_s": 4.365624940524308e-06,
+    "min_s": 4.292467910533723e-06,
+    "max_s": 4.561164771588758e-06,
+    "latency_s": 0.0002311669522896409,
+    "marginal_s": 3.989387112550247e-06,
     "scaling_suspect": false,
-    "inner": 88,
-    "reps": 10
+    "inner": 1560,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 40960.0,
     "bytes": 49152.0,
-    "gbps": 3.6451078119753184,
-    "gflops": 3.0375898433127655,
-    "ideal_s": 4.648017863928544e-07,
+    "gbps": 11.258869158397488,
+    "gflops": 9.38239096533124,
+    "ideal_s": 4.396774929867334e-07,
     "bound": "memory",
-    "pct_of_roofline": 3.4469657849134867
+    "pct_of_roofline": 10.071352875630414
    },
    "status": "ok"
   },
@@ -1424,6 +1507,7 @@
    "config": "decode",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1437,23 +1521,24 @@
     "max_abs_err": 0.0045680999755859375
    },
    "timing": {
-    "median_s": 2.2984158713370563e-05,
-    "min_s": 1.9051660783588885e-05,
-    "max_s": 2.4675838649272918e-05,
-    "latency_s": 0.00021295901387929916,
-    "scaling_ratio": 1.4067661734582395,
+    "median_s": 1.0795188225408495e-05,
+    "min_s": 1.0282193217801316e-05,
+    "max_s": 1.1523054295240094e-05,
+    "latency_s": 0.00044650002382695675,
+    "marginal_s": 1.0305686495529023e-05,
     "scaling_suspect": false,
-    "inner": 50,
-    "reps": 10
+    "inner": 994,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 40960.0,
     "bytes": 49152.0,
-    "gbps": 2.1385163848266866,
-    "gflops": 1.782096987355572,
-    "ideal_s": 4.648017863928544e-07,
+    "gbps": 4.553139692767151,
+    "gflops": 3.794283077305959,
+    "ideal_s": 4.396774929867334e-07,
     "bound": "memory",
-    "pct_of_roofline": 2.022270173945786
+    "pct_of_roofline": 4.072902517362969
    },
    "status": "ok"
   },
@@ -1462,6 +1547,7 @@
    "config": "decode",
    "backend": "tinygrad",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1475,23 +1561,24 @@
     "max_abs_err": 0.0038003921508789062
    },
    "timing": {
-    "median_s": 8.779296877037268e-05,
-    "min_s": 8.494009307469241e-05,
-    "max_s": 9.509504707239103e-05,
-    "latency_s": 0.0002775830216705799,
-    "scaling_ratio": 1.1002447233946056,
+    "median_s": 8.528611118284365e-05,
+    "min_s": 8.350462756223149e-05,
+    "max_s": 8.748402793167366e-05,
+    "latency_s": 0.0002483329735696316,
+    "marginal_s": 8.526975547687875e-05,
     "scaling_suspect": false,
-    "inner": 64,
-    "reps": 10
+    "inner": 180,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 40960.0,
     "bytes": 49152.0,
-    "gbps": 0.5598626027621841,
-    "gflops": 0.4665521689684868,
-    "ideal_s": 4.648017863928544e-07,
+    "gbps": 0.5763189260045373,
+    "gflops": 0.48026577167044765,
+    "ideal_s": 4.396774929867334e-07,
     "bound": "memory",
-    "pct_of_roofline": 0.5294293983935877
+    "pct_of_roofline": 0.5155323497446322
    },
    "status": "ok"
   },
@@ -1500,6 +1587,7 @@
    "config": "decode",
    "backend": "triton_msl",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1513,23 +1601,24 @@
     "max_abs_err": 0.0038003921508789062
    },
    "timing": {
-    "median_s": 1.8209379602553724e-05,
-    "min_s": 1.0277949202852913e-05,
-    "max_s": 1.9295368037080464e-05,
-    "latency_s": 0.00018874998204410076,
-    "scaling_ratio": 1.0204139331738147,
+    "median_s": 7.667804646022062e-06,
+    "min_s": 7.263709083145976e-06,
+    "max_s": 7.878322520255828e-06,
+    "latency_s": 0.00046562496572732925,
+    "marginal_s": 7.2308036345289125e-06,
     "scaling_suspect": false,
-    "inner": 79,
-    "reps": 10
+    "inner": 1392,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 40960.0,
     "bytes": 49152.0,
-    "gbps": 2.699268238282364,
-    "gflops": 2.249390198568636,
-    "ideal_s": 4.648017863928544e-07,
+    "gbps": 6.410178958523584,
+    "gflops": 5.3418157987696535,
+    "ideal_s": 4.396774929867334e-07,
     "bound": "memory",
-    "pct_of_roofline": 2.5525404848371087
+    "pct_of_roofline": 5.734072701171792
    },
    "status": "ok"
   },
@@ -1538,6 +1627,7 @@
    "config": "decode",
    "backend": "tilelang",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -1545,6 +1635,7 @@
    "config": "decode",
    "backend": "mojo",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -1553,6 +1644,7 @@
    "config": "decode",
    "backend": "numba_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -1560,6 +1652,7 @@
    "config": "prefill",
    "backend": "mlx_ops",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1573,23 +1666,24 @@
     "max_abs_err": 0.022096633911132812
    },
    "timing": {
-    "median_s": 0.001060046866768971,
-    "min_s": 0.0010414271237095818,
-    "max_s": 0.006147234365926124,
-    "latency_s": 0.0012862499570474029,
-    "scaling_ratio": 1.0515063682543084,
+    "median_s": 0.0010040602194041843,
+    "min_s": 0.0010013749965259598,
+    "max_s": 0.0010066944459039304,
+    "latency_s": 0.001312499982304871,
+    "marginal_s": 0.0009870804247579404,
     "scaling_suspect": false,
-    "inner": 8,
-    "reps": 10
+    "inner": 18,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 100663296.0,
-    "gbps": 94.96117497787839,
-    "gflops": 79.13431248156532,
-    "ideal_s": 0.0009519140585325658,
+    "gbps": 100.25623369456291,
+    "gflops": 83.54686141213575,
+    "ideal_s": 0.00090045950563683,
     "bound": "memory",
-    "pct_of_roofline": 89.79924269141092
+    "pct_of_roofline": 89.6818226870066
    },
    "status": "ok"
   },
@@ -1598,6 +1692,7 @@
    "config": "prefill",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1611,23 +1706,24 @@
     "max_abs_err": 0.0077972412109375
    },
    "timing": {
-    "median_s": 0.0009840902445527415,
-    "min_s": 0.0009033645813663801,
-    "max_s": 0.0014366770822865267,
-    "latency_s": 0.0013455409789457917,
-    "scaling_ratio": 1.0231673440014588,
+    "median_s": 0.0010221102891270729,
+    "min_s": 0.0010125955895465963,
+    "max_s": 0.001029553884804687,
+    "latency_s": 0.001318249967880547,
+    "marginal_s": 0.0010021602322992224,
     "scaling_suspect": false,
-    "inner": 12,
-    "reps": 10
+    "inner": 17,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 100663296.0,
-    "gbps": 102.29071628054844,
-    "gflops": 85.24226356712369,
-    "ideal_s": 0.0009519140585325658,
+    "gbps": 98.48574764468019,
+    "gflops": 82.07145637056682,
+    "ideal_s": 0.00090045950563683,
     "bound": "memory",
-    "pct_of_roofline": 96.7303622611563
+    "pct_of_roofline": 88.0980766181174
    },
    "status": "ok"
   },
@@ -1636,6 +1732,7 @@
    "config": "prefill",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1649,23 +1746,24 @@
     "max_abs_err": 0.013658523559570312
    },
    "timing": {
-    "median_s": 0.0016937870014872816,
-    "min_s": 0.0016882962210931713,
-    "max_s": 0.001704374987942477,
-    "latency_s": 0.0019770830404013395,
-    "scaling_ratio": 1.0798043151879257,
+    "median_s": 0.0016553711823441765,
+    "min_s": 0.001652935636229813,
+    "max_s": 0.0016584090930833058,
+    "latency_s": 0.0019454170251265168,
+    "marginal_s": 0.0016245694391222463,
     "scaling_suspect": false,
-    "inner": 9,
-    "reps": 10
+    "inner": 11,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 100663296.0,
-    "gbps": 59.43090595901935,
-    "gflops": 49.52575496584946,
-    "ideal_s": 0.0009519140585325658,
+    "gbps": 60.810105355011906,
+    "gflops": 50.675087795843254,
+    "ideal_s": 0.00090045950563683,
     "bound": "memory",
-    "pct_of_roofline": 56.20034028462307
+    "pct_of_roofline": 54.39622939198968
    },
    "status": "ok"
   },
@@ -1674,6 +1772,7 @@
    "config": "prefill",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1687,23 +1786,24 @@
     "max_abs_err": 0.013658523559570312
    },
    "timing": {
-    "median_s": 0.0010106547852046788,
-    "min_s": 0.0010081369213626853,
-    "max_s": 0.0010451458594096558,
-    "latency_s": 0.001337083987891674,
-    "scaling_ratio": 1.0716511133085145,
+    "median_s": 0.0009929884432090654,
+    "min_s": 0.0009904282762565548,
+    "max_s": 0.0009959421133519048,
+    "latency_s": 0.0013044169172644615,
+    "marginal_s": 0.0009741012140044145,
     "scaling_suspect": false,
-    "inner": 14,
-    "reps": 10
+    "inner": 18,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 100663296.0,
-    "gbps": 99.60205747169502,
-    "gflops": 83.00171455974585,
-    "ideal_s": 0.0009519140585325658,
+    "gbps": 101.37408616225575,
+    "gflops": 84.47840513521314,
+    "ideal_s": 0.00090045950563683,
     "bound": "memory",
-    "pct_of_roofline": 94.18785449472574
+    "pct_of_roofline": 90.6817709506057
    },
    "status": "ok"
   },
@@ -1712,6 +1812,7 @@
    "config": "prefill",
    "backend": "tinygrad",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1725,23 +1826,24 @@
     "max_abs_err": 0.0077972412109375
    },
    "timing": {
-    "median_s": 0.001060009620582255,
-    "min_s": 0.0010485673108353065,
-    "max_s": 0.0010622723851926052,
-    "latency_s": 0.0014406659174710512,
-    "scaling_ratio": 1.0804147306916627,
+    "median_s": 0.0010229705846594537,
+    "min_s": 0.001016527003444293,
+    "max_s": 0.0010429804062689928,
+    "latency_s": 0.0013874999713152647,
+    "marginal_s": 0.000997605760438511,
     "scaling_suspect": false,
-    "inner": 13,
-    "reps": 10
+    "inner": 17,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 100663296.0,
-    "gbps": 94.9645116850038,
-    "gflops": 79.1370930708365,
-    "ideal_s": 0.0009519140585325658,
+    "gbps": 98.40292331915951,
+    "gflops": 82.0024360992996,
+    "ideal_s": 0.00090045950563683,
     "bound": "memory",
-    "pct_of_roofline": 89.80239802066012
+    "pct_of_roofline": 88.02398809312709
    },
    "status": "ok"
   },
@@ -1750,6 +1852,7 @@
    "config": "prefill",
    "backend": "triton_msl",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1763,23 +1866,24 @@
     "max_abs_err": 0.0077972412109375
    },
    "timing": {
-    "median_s": 0.001143180668198814,
-    "min_s": 0.0011314651734816532,
-    "max_s": 0.0013236388331279159,
-    "latency_s": 0.0014088749885559082,
-    "scaling_ratio": null,
+    "median_s": 0.0010076782782562077,
+    "min_s": 0.0010063495525779824,
+    "max_s": 0.0010173912224773732,
+    "latency_s": 0.001319000031799078,
+    "marginal_s": 0.0009877619283672953,
     "scaling_suspect": false,
-    "inner": 6,
-    "reps": 10
+    "inner": 18,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 100663296.0,
-    "gbps": 88.05545684970711,
-    "gflops": 73.37954737475592,
-    "ideal_s": 0.0009519140585325658,
+    "gbps": 99.89626468300808,
+    "gflops": 83.24688723584008,
+    "ideal_s": 0.00090045950563683,
     "bound": "memory",
-    "pct_of_roofline": 83.26890796993565
+    "pct_of_roofline": 89.35982099317252
    },
    "status": "ok"
   },
@@ -1788,6 +1892,7 @@
    "config": "prefill",
    "backend": "tilelang",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -1795,6 +1900,7 @@
    "config": "prefill",
    "backend": "mojo",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -1803,6 +1909,7 @@
    "config": "prefill",
    "backend": "numba_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -1810,6 +1917,7 @@
    "config": "up",
    "backend": "mlx_ops",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1823,23 +1931,24 @@
     "max_abs_err": 0.0009760856628417969
    },
    "timing": {
-    "median_s": 0.0003723452100530267,
-    "min_s": 0.0003641935015496399,
-    "max_s": 0.0005381487842117037,
-    "latency_s": 0.0006966670043766499,
-    "scaling_ratio": 1.2092649258285053,
+    "median_s": 0.00034333510631497235,
+    "min_s": 0.00034219593532938274,
+    "max_s": 0.00034927304318927707,
+    "latency_s": 0.000675374991260469,
+    "marginal_s": 0.00033634491652871173,
     "scaling_suspect": false,
-    "inner": 14,
-    "reps": 10
+    "inner": 47,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 90.17146210963344,
-    "gflops": 90.11645938783911,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 97.79050083273074,
+    "gflops": 97.73085065532881,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 85.26989068646893
+    "pct_of_roofline": 87.47616016449405
    },
    "status": "ok"
   },
@@ -1848,6 +1957,7 @@
    "config": "up",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -1855,6 +1965,7 @@
    "config": "up",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1868,23 +1979,24 @@
     "max_abs_err": 0.0009760856628417969
    },
    "timing": {
-    "median_s": 0.00037715274568957585,
-    "min_s": 0.0003686075797304511,
-    "max_s": 0.0005555937435322752,
-    "latency_s": 0.0007065000245347619,
-    "scaling_ratio": 1.1873686822839924,
+    "median_s": 0.00034779416164383293,
+    "min_s": 0.0003454991593025625,
+    "max_s": 0.0003509766608476639,
+    "latency_s": 0.0006890000076964498,
+    "marginal_s": 0.00034123466129561787,
     "scaling_suspect": false,
-    "inner": 12,
-    "reps": 10
+    "inner": 50,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 89.02205375334744,
-    "gflops": 88.96775214681253,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 96.53673265045549,
+    "gflops": 96.47784724564247,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 84.18296226586223
+    "pct_of_roofline": 86.35463174007731
    },
    "status": "ok"
   },
@@ -1893,6 +2005,7 @@
    "config": "up",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1906,23 +2019,24 @@
     "max_abs_err": 0.0009760856628417969
    },
    "timing": {
-    "median_s": 0.00034008330952089565,
-    "min_s": 0.0003228974618160954,
-    "max_s": 0.0005402596165927557,
-    "latency_s": 0.0005576250841841102,
-    "scaling_ratio": 1.2153060987861348,
+    "median_s": 0.0003043757249793873,
+    "min_s": 0.00030290444807053125,
+    "max_s": 0.00030629022512584925,
+    "latency_s": 0.000551583943888545,
+    "marginal_s": 0.00029909375271844595,
     "scaling_suspect": false,
-    "inner": 13,
-    "reps": 10
+    "inner": 58,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 98.72555065198537,
-    "gflops": 98.66533011358595,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 110.3074563593195,
+    "gflops": 110.24017109863918,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 93.35899313488979
+    "pct_of_roofline": 98.67290419476136
    },
    "status": "ok"
   },
@@ -1931,6 +2045,7 @@
    "config": "up",
    "backend": "tinygrad",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1944,23 +2059,24 @@
     "max_abs_err": 0.0013089179992675781
    },
    "timing": {
-    "median_s": 0.00039137747166130473,
-    "min_s": 0.00038934806498753675,
-    "max_s": 0.000543110298595446,
-    "latency_s": 0.0007777920691296458,
-    "scaling_ratio": 1.1368500478291232,
+    "median_s": 0.0003778297885103112,
+    "min_s": 0.0003738395319855277,
+    "max_s": 0.00037947959425125986,
+    "latency_s": 0.0007765420014038682,
+    "marginal_s": 0.00037384489163135487,
     "scaling_suspect": false,
-    "inner": 17,
-    "reps": 10
+    "inner": 47,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 85.78652178798755,
-    "gflops": 85.73419378884884,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 88.86253286798143,
+    "gflops": 88.80832856587824,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 81.12330846249623
+    "pct_of_roofline": 79.48985935840916
    },
    "status": "ok"
   },
@@ -1969,7 +2085,8 @@
    "config": "up",
    "backend": "triton_msl",
    "category": "inference",
-   "note": "BN=16 rows x BK=128 tile per program, fp32 accumulate",
+   "compute_dtype": "fp16",
+   "note": "BN=32 rows x BK=128 tile per program, fp32 accumulate",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -1983,23 +2100,24 @@
     "max_abs_err": 0.0009760856628417969
    },
    "timing": {
-    "median_s": 0.0004426582949236035,
-    "min_s": 0.00044095830526202917,
-    "max_s": 0.0008438374963589013,
-    "latency_s": 0.000743458978831768,
-    "scaling_ratio": 1.3114427450115924,
+    "median_s": 0.00039670277749084766,
+    "min_s": 0.0003957379557606247,
+    "max_s": 0.0003989888872537348,
+    "latency_s": 0.0007519160863012075,
+    "marginal_s": 0.000389567411997739,
     "scaling_suspect": false,
-    "inner": 10,
-    "reps": 10
+    "inner": 45,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 75.84837420881168,
-    "gflops": 75.80210827358609,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 84.63493049471933,
+    "gflops": 84.58330494238633,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 71.72538213551711
+    "pct_of_roofline": 75.70815848597132
    },
    "status": "ok"
   },
@@ -2008,6 +2126,7 @@
    "config": "up",
    "backend": "tilelang",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
    "correctness": {
     "passed": true,
@@ -2022,23 +2141,24 @@
     "max_abs_err": 0.0009760856628417969
    },
    "timing": {
-    "median_s": 0.0004064583918079734,
-    "min_s": 0.0004007467695583518,
-    "max_s": 0.0006385160019048131,
-    "latency_s": 0.0007470001000910997,
-    "scaling_ratio": 1.195728843585852,
+    "median_s": 0.00037361806122741353,
+    "min_s": 0.0003723697906631666,
+    "max_s": 0.0003747369798171955,
+    "latency_s": 0.0007315840339288116,
+    "marginal_s": 0.00036642824933450256,
     "scaling_suspect": false,
-    "inner": 13,
-    "reps": 10
+    "inner": 48,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 82.60356453868489,
-    "gflops": 82.55317807745598,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 89.86426376096323,
+    "gflops": 89.80944842379051,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 78.11337150064733
+    "pct_of_roofline": 80.38593383691178
    },
    "status": "ok"
   },
@@ -2047,6 +2167,7 @@
    "config": "up",
    "backend": "mojo",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -2055,6 +2176,7 @@
    "config": "up",
    "backend": "numba_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
    "correctness": {
     "passed": true,
@@ -2069,23 +2191,24 @@
     "max_abs_err": 0.0009760856628417969
    },
    "timing": {
-    "median_s": 0.0004051363582468846,
-    "min_s": 0.00040352654601023954,
-    "max_s": 0.00047881445127793336,
-    "latency_s": 0.0006941250758245587,
-    "scaling_ratio": 1.2786324029886018,
+    "median_s": 0.00036283063135393286,
+    "min_s": 0.00036125091339825934,
+    "max_s": 0.00037115399786473614,
+    "latency_s": 0.0007522499654442072,
+    "marginal_s": 0.0003554774015875799,
     "scaling_suspect": false,
-    "inner": 11,
-    "reps": 10
+    "inner": 46,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 82.87311498105511,
-    "gflops": 82.82256409964664,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 92.53604601880609,
+    "gflops": 92.47960094986696,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 78.36826962714608
+    "pct_of_roofline": 82.77591293223807
    },
    "status": "ok"
   },
@@ -2094,6 +2217,7 @@
    "config": "down",
    "backend": "mlx_ops",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -2107,23 +2231,24 @@
     "max_abs_err": 0.0009713172912597656
    },
    "timing": {
-    "median_s": 0.00035671817878370774,
-    "min_s": 0.0003529803567182492,
-    "max_s": 0.0006707818795214681,
-    "latency_s": 0.000722500029951334,
-    "scaling_ratio": 1.1604924455606758,
+    "median_s": 0.0003422176731484277,
+    "min_s": 0.0003412848561812116,
+    "max_s": 0.00034282057146940915,
+    "latency_s": 0.0006832079961895943,
+    "marginal_s": 0.0003358749987406505,
     "scaling_suspect": false,
-    "inner": 17,
-    "reps": 10
+    "inner": 49,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 94.12167362616468,
-    "gflops": 94.06426135726986,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 98.10981323994272,
+    "gflops": 98.0499682885947,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 89.0053752435843
+    "pct_of_roofline": 87.76179346259488
    },
    "status": "ok"
   },
@@ -2132,6 +2257,7 @@
    "config": "down",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -2139,6 +2265,7 @@
    "config": "down",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -2152,23 +2279,24 @@
     "max_abs_err": 0.0009713172912597656
    },
    "timing": {
-    "median_s": 0.0003605652195603951,
-    "min_s": 0.0003589330008253455,
-    "max_s": 0.00040648008555011904,
-    "latency_s": 0.0007145409472286701,
-    "scaling_ratio": 1.1455164477315563,
+    "median_s": 0.00035093026473281944,
+    "min_s": 0.0003494464302891675,
+    "max_s": 0.0003549583465317074,
+    "latency_s": 0.000593625009059906,
+    "marginal_s": 0.00034424999879824146,
     "scaling_suspect": false,
-    "inner": 23,
-    "reps": 10
+    "inner": 49,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 93.11744499631685,
-    "gflops": 93.06064528605926,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 95.67402807381758,
+    "gflops": 95.61566890090442,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 88.05573481979661
+    "pct_of_roofline": 85.58291993700858
    },
    "status": "ok"
   },
@@ -2177,6 +2305,7 @@
    "config": "down",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -2190,23 +2319,24 @@
     "max_abs_err": 0.0009713172912597656
    },
    "timing": {
-    "median_s": 0.0003276250014702479,
-    "min_s": 0.00032338194756044284,
-    "max_s": 0.00047664355305540893,
-    "latency_s": 0.0005652500549331307,
-    "scaling_ratio": 1.1922930303481105,
+    "median_s": 0.0003110817956945135,
+    "min_s": 0.0003102430556383398,
+    "max_s": 0.0003181712947682374,
+    "latency_s": 0.0005607090424746275,
+    "marginal_s": 0.0003048526350317932,
     "scaling_suspect": false,
-    "inner": 18,
-    "reps": 10
+    "inner": 54,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 102.4797004176404,
-    "gflops": 102.41718992574235,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 107.92952999721982,
+    "gflops": 107.86369522230386,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 96.90907353337361
+    "pct_of_roofline": 96.5457868823528
    },
    "status": "ok"
   },
@@ -2215,6 +2345,7 @@
    "config": "down",
    "backend": "tinygrad",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -2228,23 +2359,24 @@
     "max_abs_err": 0.001275777816772461
    },
    "timing": {
-    "median_s": 0.00037640000227838754,
-    "min_s": 0.0003750016400590539,
-    "max_s": 0.00038257835898548366,
-    "latency_s": 0.0007729999488219619,
-    "scaling_ratio": 1.099247700524205,
+    "median_s": 0.0003581400006078184,
+    "min_s": 0.00035702666034922005,
+    "max_s": 0.0003610833408311009,
+    "latency_s": 0.0007677499670535326,
+    "marginal_s": 0.00035301097484893704,
     "scaling_suspect": false,
-    "inner": 25,
-    "reps": 10
+    "inner": 50,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 89.2000844760033,
-    "gflops": 89.14567427441979,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 93.74800899932495,
+    "gflops": 93.69082465810297,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 84.35131553312144
+    "pct_of_roofline": 83.86004551049992
    },
    "status": "ok"
   },
@@ -2253,7 +2385,8 @@
    "config": "down",
    "backend": "triton_msl",
    "category": "inference",
-   "note": "BN=16 rows x BK=128 tile per program, fp32 accumulate",
+   "compute_dtype": "fp16",
+   "note": "BN=32 rows x BK=128 tile per program, fp32 accumulate",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -2267,23 +2400,24 @@
     "max_abs_err": 0.0009713172912597656
    },
    "timing": {
-    "median_s": 0.0005137743331336727,
-    "min_s": 0.0005097881658002734,
-    "max_s": 0.0006411180850894501,
-    "latency_s": 0.0008015000494197011,
-    "scaling_ratio": 1.128143784712286,
+    "median_s": 0.00046984079437187087,
+    "min_s": 0.0004691570513666822,
+    "max_s": 0.0004739626161515331,
+    "latency_s": 0.0007997499778866768,
+    "marginal_s": 0.0004622832988388836,
     "scaling_suspect": false,
-    "inner": 12,
-    "reps": 10
+    "inner": 39,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 65.34953156421022,
-    "gflops": 65.30966970525925,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 71.46018907295232,
+    "gflops": 71.41659983965175,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 61.79723919877347
+    "pct_of_roofline": 63.92300777171556
    },
    "status": "ok"
   },
@@ -2292,6 +2426,7 @@
    "config": "down",
    "backend": "tilelang",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
    "correctness": {
     "passed": true,
@@ -2306,23 +2441,24 @@
     "max_abs_err": 0.0009713172912597656
    },
    "timing": {
-    "median_s": 0.0004111150000244379,
-    "min_s": 0.00040829832199960946,
-    "max_s": 0.000431508319452405,
-    "latency_s": 0.0007604160346090794,
-    "scaling_ratio": 1.099111350347998,
+    "median_s": 0.0004012972219950623,
+    "min_s": 0.00039901389067785605,
+    "max_s": 0.0004032074008136988,
+    "latency_s": 0.0007541249506175518,
+    "marginal_s": 0.0003947867628406076,
     "scaling_suspect": false,
-    "inner": 25,
-    "reps": 10
+    "inner": 45,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 81.66793232551525,
-    "gflops": 81.61811658053203,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 83.66594673414689,
+    "gflops": 83.6149122418118,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 77.22859870587206
+    "pct_of_roofline": 74.841377173729
    },
    "status": "ok"
   },
@@ -2331,6 +2467,7 @@
    "config": "down",
    "backend": "mojo",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -2339,6 +2476,7 @@
    "config": "down",
    "backend": "numba_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
    "correctness": {
     "passed": true,
@@ -2353,23 +2491,24 @@
     "max_abs_err": 0.0009713172912597656
    },
    "timing": {
-    "median_s": 0.00047232641372829676,
-    "min_s": 0.0004680902444912742,
-    "max_s": 0.0008783472488479068,
-    "latency_s": 0.0007863340433686972,
-    "scaling_ratio": 1.1365431241285668,
+    "median_s": 0.000369130556161205,
+    "min_s": 0.000367616665446096,
+    "max_s": 0.0003704444427664081,
+    "latency_s": 0.0008100830018520355,
+    "marginal_s": 0.0003585784134509809,
     "scaling_suspect": false,
-    "inner": 12,
-    "reps": 10
+    "inner": 45,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 33574912.0,
-    "gbps": 71.08412958525285,
-    "gflops": 71.04076974044058,
-    "ideal_s": 0.00031749835358851897,
+    "gbps": 90.95673993820583,
+    "gflops": 90.90125821322216,
+    "ideal_s": 0.00030033636750102116,
     "bound": "memory",
-    "pct_of_roofline": 67.22011396363663
+    "pct_of_roofline": 81.36318234512659
    },
    "status": "ok"
   },
@@ -2378,6 +2517,7 @@
    "config": "lm_head",
    "backend": "mlx_ops",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -2391,23 +2531,24 @@
     "max_abs_err": 0.0019245147705078125
    },
    "timing": {
-    "median_s": 0.005710104014724493,
-    "min_s": 0.005590979533735663,
-    "max_s": 0.006829937512520701,
-    "latency_s": 0.005708707962185144,
-    "scaling_ratio": null,
+    "median_s": 0.0054911390179768205,
+    "min_s": 0.005459777661599219,
+    "max_s": 0.005580444665004809,
+    "latency_s": 0.005697417072951794,
+    "marginal_s": null,
     "scaling_suspect": false,
-    "inner": 2,
-    "reps": 10
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1
    },
    "metrics": {
     "flops": 525336576.0,
     "bytes": 525597184.0,
-    "gbps": 92.04686685998303,
-    "gflops": 92.00122706089566,
-    "ideal_s": 0.004970265910771765,
+    "gbps": 95.71733337642823,
+    "gflops": 95.66987364190923,
+    "ideal_s": 0.0047016042517498136,
     "bound": "memory",
-    "pct_of_roofline": 87.04335153886991
+    "pct_of_roofline": 85.62165766260446
    },
    "status": "ok"
   },
@@ -2416,6 +2557,7 @@
    "config": "lm_head",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -2423,6 +2565,7 @@
    "config": "lm_head",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -2436,23 +2579,24 @@
     "max_abs_err": 0.0019245147705078125
    },
    "timing": {
-    "median_s": 0.0051359723244483275,
-    "min_s": 0.005054055635506908,
-    "max_s": 0.005201666654708485,
-    "latency_s": 0.005276832962408662,
-    "scaling_ratio": null,
+    "median_s": 0.005054597354804476,
+    "min_s": 0.005047263655190666,
+    "max_s": 0.005091250020389755,
+    "latency_s": 0.00526845792774111,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 3,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 1
    },
    "metrics": {
     "flops": 525336576.0,
     "bytes": 525597184.0,
-    "gbps": 102.33645175579412,
-    "gflops": 102.28571004934848,
-    "ideal_s": 0.004970265910771765,
+    "gbps": 103.9839866770815,
+    "gflops": 103.93242806979653,
+    "ideal_s": 0.0047016042517498136,
     "bound": "memory",
-    "pct_of_roofline": 96.77361163167168
+    "pct_of_roofline": 93.01639520862851
    },
    "status": "ok"
   },
@@ -2461,6 +2605,7 @@
    "config": "lm_head",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -2474,345 +2619,364 @@
     "max_abs_err": 0.0019245147705078125
    },
    "timing": {
-    "median_s": 0.004736791636484365,
-    "min_s": 0.004722027651344736,
-    "max_s": 0.00486043068425109,
-    "latency_s": 0.004971249960362911,
-    "scaling_ratio": null,
-    "scaling_suspect": false,
-    "inner": 3,
-    "reps": 10
-   },
-   "metrics": {
-    "flops": 525336576.0,
-    "bytes": 525597184.0,
-    "gbps": 110.96058774290881,
-    "gflops": 110.9055699122758,
-    "ideal_s": 0.004970265910771765,
-    "bound": "memory",
-    "pct_of_roofline": 104.92895386170467
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "gemv",
-   "config": "lm_head",
-   "backend": "tinygrad",
-   "category": "inference",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "out": {
-      "max_abs_err": 0.0019245147705078125,
-      "rtol": 0.02,
-      "atol": 0.02,
-      "passed": true
-     }
-    },
-    "max_abs_err": 0.0019245147705078125
-   },
-   "timing": {
-    "median_s": 0.006073861305291454,
-    "min_s": 0.006048263671497504,
-    "max_s": 0.006457500004520019,
-    "latency_s": 0.006655749981291592,
-    "scaling_ratio": null,
-    "scaling_suspect": false,
-    "inner": 3,
-    "reps": 10
-   },
-   "metrics": {
-    "flops": 525336576.0,
-    "bytes": 525597184.0,
-    "gbps": 86.53427491702978,
-    "gflops": 86.49136843844869,
-    "ideal_s": 0.004970265910771765,
-    "bound": "memory",
-    "pct_of_roofline": 81.83041496916873
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "gemv",
-   "config": "lm_head",
-   "backend": "triton_msl",
-   "category": "inference",
-   "note": "BN=16 rows x BK=128 tile per program, fp32 accumulate",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "out": {
-      "max_abs_err": 0.0019245147705078125,
-      "rtol": 0.02,
-      "atol": 0.02,
-      "passed": true
-     }
-    },
-    "max_abs_err": 0.0019245147705078125
-   },
-   "timing": {
-    "median_s": 0.006849750003311783,
-    "min_s": 0.0064196669845841825,
-    "max_s": 0.007371957995928824,
-    "latency_s": 0.007181165972724557,
-    "scaling_ratio": null,
-    "scaling_suspect": false,
-    "inner": 2,
-    "reps": 10
-   },
-   "metrics": {
-    "flops": 525336576.0,
-    "bytes": 525597184.0,
-    "gbps": 76.73231632481173,
-    "gflops": 76.69426997277348,
-    "ideal_s": 0.004970265910771765,
-    "bound": "memory",
-    "pct_of_roofline": 72.56127462124446
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "gemv",
-   "config": "lm_head",
-   "backend": "tilelang",
-   "category": "inference",
-   "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "out": {
-      "max_abs_err": 0.0019245147705078125,
-      "rtol": 0.02,
-      "atol": 0.02,
-      "passed": true
-     }
-    },
-    "max_abs_err": 0.0019245147705078125
-   },
-   "timing": {
-    "median_s": 0.005809777998365462,
-    "min_s": 0.005770430318079889,
-    "max_s": 0.005878763661409418,
-    "latency_s": 0.006151000037789345,
-    "scaling_ratio": null,
-    "scaling_suspect": false,
-    "inner": 3,
-    "reps": 10
-   },
-   "metrics": {
-    "flops": 525336576.0,
-    "bytes": 525597184.0,
-    "gbps": 90.46768811955859,
-    "gflops": 90.42283132811608,
-    "ideal_s": 0.004970265910771765,
-    "bound": "memory",
-    "pct_of_roofline": 85.55001434082529
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "gemv",
-   "config": "lm_head",
-   "backend": "mojo",
-   "category": "inference",
-   "status": "unavailable",
-   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
-  },
-  {
-   "kernel": "gemv",
-   "config": "lm_head",
-   "backend": "numba_metal",
-   "category": "inference",
-   "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "out": {
-      "max_abs_err": 0.0019245147705078125,
-      "rtol": 0.02,
-      "atol": 0.02,
-      "passed": true
-     }
-    },
-    "max_abs_err": 0.0019245147705078125
-   },
-   "timing": {
-    "median_s": 0.00590759702026844,
-    "min_s": 0.005816777974056701,
-    "max_s": 0.005987347297680874,
-    "latency_s": 0.006059292005375028,
-    "scaling_ratio": null,
-    "scaling_suspect": false,
-    "inner": 3,
-    "reps": 10
-   },
-   "metrics": {
-    "flops": 525336576.0,
-    "bytes": 525597184.0,
-    "gbps": 88.96970835971425,
-    "gflops": 88.92559431484865,
-    "ideal_s": 0.004970265910771765,
-    "bound": "memory",
-    "pct_of_roofline": 84.13346228118175
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "gemm",
-   "config": "prefill",
-   "backend": "mlx_ops",
-   "category": "inference",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "out": {
-      "max_abs_err": 0.0019402503967285156,
-      "rtol": 0.02,
-      "atol": 0.02,
-      "passed": true
-     }
-    },
-    "max_abs_err": 0.0019402503967285156
-   },
-   "timing": {
-    "median_s": 0.005564110974470775,
-    "min_s": 0.005525110987946391,
-    "max_s": 0.005843319348059595,
-    "latency_s": 0.005744665977545083,
-    "scaling_ratio": null,
-    "scaling_suspect": false,
-    "inner": 3,
-    "reps": 10
-   },
-   "metrics": {
-    "flops": 17179869184.0,
-    "bytes": 44040192.0,
-    "gbps": 7.915045584472521,
-    "gflops": 3087.6215918094713,
-    "ideal_s": 0.004713755115517415,
-    "bound": "compute",
-    "pct_of_roofline": 84.7171297830874
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "gemm",
-   "config": "prefill",
-   "backend": "mlx_metal",
-   "category": "inference",
-   "status": "unsupported"
-  },
-  {
-   "kernel": "gemm",
-   "config": "prefill",
-   "backend": "torch_mps",
-   "category": "inference",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "out": {
-      "max_abs_err": 0.0019402503967285156,
-      "rtol": 0.02,
-      "atol": 0.02,
-      "passed": true
-     }
-    },
-    "max_abs_err": 0.0019402503967285156
-   },
-   "timing": {
-    "median_s": 0.004853833311547835,
-    "min_s": 0.004842000004524986,
-    "max_s": 0.004865347330148022,
-    "latency_s": 0.005060459021478891,
-    "scaling_ratio": null,
-    "scaling_suspect": false,
-    "inner": 3,
-    "reps": 10
-   },
-   "metrics": {
-    "flops": 17179869184.0,
-    "bytes": 44040192.0,
-    "gbps": 9.073280678020659,
-    "gflops": 3539.443586397392,
-    "ideal_s": 0.004713755115517415,
-    "bound": "compute",
-    "pct_of_roofline": 97.11407073462622
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "gemm",
-   "config": "prefill",
-   "backend": "torch_compile",
-   "category": "inference",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "out": {
-      "max_abs_err": 0.0019402503967285156,
-      "rtol": 0.02,
-      "atol": 0.02,
-      "passed": true
-     }
-    },
-    "max_abs_err": 0.0019402503967285156
-   },
-   "timing": {
-    "median_s": 0.004878361010923982,
-    "min_s": 0.004860472360936304,
-    "max_s": 0.0048926942981779575,
-    "latency_s": 0.00512362492736429,
-    "scaling_ratio": null,
-    "scaling_suspect": false,
-    "inner": 3,
-    "reps": 10
-   },
-   "metrics": {
-    "flops": 17179869184.0,
-    "bytes": 44040192.0,
-    "gbps": 9.027661524307446,
-    "gflops": 3521.6477717679327,
-    "ideal_s": 0.004713755115517415,
-    "bound": "compute",
-    "pct_of_roofline": 96.62579511770512
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "gemm",
-   "config": "prefill",
-   "backend": "tinygrad",
-   "category": "inference",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "out": {
-      "max_abs_err": 0.0019402503967285156,
-      "rtol": 0.02,
-      "atol": 0.02,
-      "passed": true
-     }
-    },
-    "max_abs_err": 0.0019402503967285156
-   },
-   "timing": {
-    "median_s": 0.004671270755352452,
-    "min_s": 0.004654249991290271,
-    "max_s": 0.004674145980970934,
-    "latency_s": 0.004955624928697944,
-    "scaling_ratio": null,
+    "median_s": 0.0047016042517498136,
+    "min_s": 0.004681177000747994,
+    "max_s": 0.004717864765552804,
+    "latency_s": 0.004917999962344766,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 4,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 1
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 525597184.0,
+    "gbps": 111.7910304348535,
+    "gflops": 111.73560084400629,
+    "ideal_s": 0.0047016042517498136,
+    "bound": "memory",
+    "pct_of_roofline": 100.0
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019245147705078125,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019245147705078125
+   },
+   "timing": {
+    "median_s": 0.006030583327325682,
+    "min_s": 0.006008930659542481,
+    "max_s": 0.006103416671976447,
+    "latency_s": 0.0063331249402835965,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 525597184.0,
+    "gbps": 87.15528091924749,
+    "gflops": 87.11206652590361,
+    "ideal_s": 0.0047016042517498136,
+    "bound": "memory",
+    "pct_of_roofline": 77.96267784653567
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "BN=32 rows x BK=128 tile per program, fp32 accumulate",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019245147705078125,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019245147705078125
+   },
+   "timing": {
+    "median_s": 0.005901652659910421,
+    "min_s": 0.005887749992931883,
+    "max_s": 0.005925916678582628,
+    "latency_s": 0.006277375039644539,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 525597184.0,
+    "gbps": 89.05932190322734,
+    "gflops": 89.01516342508268,
+    "ideal_s": 0.0047016042517498136,
+    "bound": "memory",
+    "pct_of_roofline": 79.6658922963653
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019245147705078125,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019245147705078125
+   },
+   "timing": {
+    "median_s": 0.005673291666122775,
+    "min_s": 0.0056329166594271856,
+    "max_s": 0.005726235996310909,
+    "latency_s": 0.005851958994753659,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 525597184.0,
+    "gbps": 92.6441323541545,
+    "gflops": 92.59819641161232,
+    "ideal_s": 0.0047016042517498136,
+    "bound": "memory",
+    "pct_of_roofline": 82.87259898560744
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019245147705078125,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019245147705078125
+   },
+   "timing": {
+    "median_s": 0.005678291665390134,
+    "min_s": 0.005628833353208999,
+    "max_s": 0.005811860978913804,
+    "latency_s": 0.005893542082048953,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 525597184.0,
+    "gbps": 92.5625548972022,
+    "gflops": 92.51665940338873,
+    "ideal_s": 0.0047016042517498136,
+    "bound": "memory",
+    "pct_of_roofline": 82.79962581715647
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019402503967285156,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019402503967285156
+   },
+   "timing": {
+    "median_s": 0.004676097344296674,
+    "min_s": 0.004652166661495964,
+    "max_s": 0.004695833350221316,
+    "latency_s": 0.004912458010949194,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 8
    },
    "metrics": {
     "flops": 17179869184.0,
     "bytes": 44040192.0,
-    "gbps": 9.427882541284447,
-    "gflops": 3677.772084676295,
-    "ideal_s": 0.004713755115517415,
+    "gbps": 9.418151239668862,
+    "gflops": 3673.975950255587,
+    "ideal_s": 0.004623270768206567,
     "bound": "compute",
-    "pct_of_roofline": 100.90948186029001
+    "pct_of_roofline": 98.87028493633609
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019402503967285156,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019402503967285156
+   },
+   "timing": {
+    "median_s": 0.00482243750593625,
+    "min_s": 0.004814406274817884,
+    "max_s": 0.0048447082517668605,
+    "latency_s": 0.004988375003449619,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 4,
+    "reps": 10,
+    "input_copies": 8
+   },
+   "metrics": {
+    "flops": 17179869184.0,
+    "bytes": 44040192.0,
+    "gbps": 9.132351004194058,
+    "gflops": 3562.4866393503676,
+    "ideal_s": 0.004623270768206567,
+    "bound": "compute",
+    "pct_of_roofline": 95.86999857469348
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019402503967285156,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019402503967285156
+   },
+   "timing": {
+    "median_s": 0.004873805679380894,
+    "min_s": 0.004854985978454351,
+    "max_s": 0.0048911666963249445,
+    "latency_s": 0.005087499972432852,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 8
+   },
+   "metrics": {
+    "flops": 17179869184.0,
+    "bytes": 44040192.0,
+    "gbps": 9.03609928198744,
+    "gflops": 3524.9393008591,
+    "ideal_s": 0.004623270768206567,
+    "bound": "compute",
+    "pct_of_roofline": 94.85956298515882
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019402503967285156,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019402503967285156
+   },
+   "timing": {
+    "median_s": 0.004623270768206567,
+    "min_s": 0.004615760495653376,
+    "max_s": 0.004641208244720474,
+    "latency_s": 0.004996874951757491,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 4,
+    "reps": 10,
+    "input_copies": 8
+   },
+   "metrics": {
+    "flops": 17179869184.0,
+    "bytes": 44040192.0,
+    "gbps": 9.525765244565987,
+    "gflops": 3715.9556611183125,
+    "ideal_s": 0.004623270768206567,
+    "bound": "compute",
+    "pct_of_roofline": 100.0
    },
    "status": "ok"
   },
@@ -2821,6 +2985,7 @@
    "config": "prefill",
    "backend": "triton_msl",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -2828,6 +2993,7 @@
    "config": "prefill",
    "backend": "tilelang",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -2835,6 +3001,7 @@
    "config": "prefill",
    "backend": "mojo",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -2843,6 +3010,7 @@
    "config": "prefill",
    "backend": "numba_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -2850,6 +3018,7 @@
    "config": "up",
    "backend": "mlx_ops",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -2863,23 +3032,24 @@
     "max_abs_err": 0.000957489013671875
    },
    "timing": {
-    "median_s": 7.902749814093113e-05,
-    "min_s": 7.683334173634648e-05,
-    "max_s": 9.03166807256639e-05,
-    "latency_s": 0.00035595905501395464,
-    "scaling_ratio": 1.2931943782695674,
+    "median_s": 9.252751269974769e-05,
+    "min_s": 9.184829496706907e-05,
+    "max_s": 9.462393548650046e-05,
+    "latency_s": 0.0003566249506548047,
+    "marginal_s": 9.049394896301704e-05,
     "scaling_suspect": false,
-    "inner": 50,
-    "reps": 10
+    "inner": 156,
+    "reps": 10,
+    "input_copies": 29
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 9457664.0,
-    "gbps": 119.67560940793014,
-    "gflops": 424.59185459929137,
-    "ideal_s": 8.943561039842507e-05,
+    "gbps": 102.21461405420216,
+    "gflops": 362.642753716771,
+    "ideal_s": 8.460127760886396e-05,
     "bound": "memory",
-    "pct_of_roofline": 113.17024137463262
+    "pct_of_roofline": 91.43364512930935
    },
    "status": "ok"
   },
@@ -2888,6 +3058,7 @@
    "config": "up",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -2895,6 +3066,7 @@
    "config": "up",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "naive: dequantize then matmul (no fused kernel for this format)",
    "correctness": {
     "passed": true,
@@ -2909,23 +3081,24 @@
     "max_abs_err": 0.001560211181640625
    },
    "timing": {
-    "median_s": 0.00954606250161305,
-    "min_s": 0.00951039552455768,
-    "max_s": 0.009574791532941163,
-    "latency_s": 0.009693750063888729,
-    "scaling_ratio": null,
+    "median_s": 0.009461437468416989,
+    "min_s": 0.009441479458473623,
+    "max_s": 0.009486041497439146,
+    "latency_s": 0.00960100011434406,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 2,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 29
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 9457664.0,
-    "gbps": 0.9907397943813888,
-    "gflops": 3.5150023367571834,
-    "ideal_s": 8.943561039842507e-05,
+    "gbps": 0.999601173877692,
+    "gflops": 3.546441237074947,
+    "ideal_s": 8.460127760886396e-05,
     "bound": "memory",
-    "pct_of_roofline": 0.9368848190896785
+    "pct_of_roofline": 0.8941693890729561
    },
    "status": "ok"
   },
@@ -2934,6 +3107,7 @@
    "config": "up",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "naive: dequantize then matmul, compiled",
    "correctness": {
     "passed": true,
@@ -2948,23 +3122,24 @@
     "max_abs_err": 0.000957489013671875
    },
    "timing": {
-    "median_s": 0.00041345367208123207,
-    "min_s": 0.00040365733568453125,
-    "max_s": 0.000664814776327047,
-    "latency_s": 0.0005999580025672913,
-    "scaling_ratio": 1.177177928447941,
+    "median_s": 0.0003866005420644322,
+    "min_s": 0.0003852128688974873,
+    "max_s": 0.00038779256662920767,
+    "latency_s": 0.0007284169550985098,
+    "marginal_s": 0.00038044522516429425,
     "scaling_suspect": false,
-    "inner": 9,
-    "reps": 10
+    "inner": 46,
+    "reps": 10,
+    "input_copies": 29
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 9457664.0,
-    "gbps": 22.874785347514905,
-    "gflops": 81.15644935766223,
-    "ideal_s": 8.943561039842507e-05,
+    "gbps": 24.463659439007596,
+    "gflops": 86.79354617771773,
+    "ideal_s": 8.460127760886396e-05,
     "bound": "memory",
-    "pct_of_roofline": 21.631349879716023
+    "pct_of_roofline": 21.883383079883007
    },
    "status": "ok"
   },
@@ -2973,6 +3148,7 @@
    "config": "up",
    "backend": "tinygrad",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "naive: dequantize then matmul (tinygrad fuses what it can)",
    "correctness": {
     "passed": true,
@@ -2987,23 +3163,24 @@
     "max_abs_err": 0.0014209747314453125
    },
    "timing": {
-    "median_s": 0.00018405833592017491,
-    "min_s": 0.00017719999887049197,
-    "max_s": 0.0005729444713021318,
-    "latency_s": 0.0004771249368786812,
-    "scaling_ratio": 1.3962965349251655,
+    "median_s": 0.00031065254757601407,
+    "min_s": 0.00029654704755352387,
+    "max_s": 0.00032255443511530757,
+    "latency_s": 0.00047325005289167166,
+    "marginal_s": 0.0003074946803377664,
     "scaling_suspect": false,
-    "inner": 15,
-    "reps": 10
+    "inner": 62,
+    "reps": 10,
+    "input_copies": 29
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 9457664.0,
-    "gbps": 51.384056868262334,
-    "gflops": 182.30324550229756,
-    "ideal_s": 8.943561039842507e-05,
+    "gbps": 30.444508096898154,
+    "gflops": 108.01273725846241,
+    "ideal_s": 8.460127760886396e-05,
     "bound": "memory",
-    "pct_of_roofline": 48.59090459082103
+    "pct_of_roofline": 27.23340860037941
    },
    "status": "ok"
   },
@@ -3012,6 +3189,7 @@
    "config": "up",
    "backend": "triton_msl",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3019,6 +3197,7 @@
    "config": "up",
    "backend": "tilelang",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3026,6 +3205,7 @@
    "config": "up",
    "backend": "mojo",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -3034,6 +3214,7 @@
    "config": "up",
    "backend": "numba_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3041,6 +3222,7 @@
    "config": "down",
    "backend": "mlx_ops",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3054,23 +3236,24 @@
     "max_abs_err": 0.0009698867797851562
    },
    "timing": {
-    "median_s": 8.490207546856255e-05,
-    "min_s": 7.804792548995464e-05,
-    "max_s": 0.00027316875057294967,
-    "latency_s": 0.0003558330936357379,
-    "scaling_ratio": 1.281329224800204,
+    "median_s": 9.485220085571772e-05,
+    "min_s": 9.373427623496303e-05,
+    "max_s": 9.734984253000164e-05,
+    "latency_s": 0.00036512501537799835,
+    "marginal_s": 9.239895734936e-05,
     "scaling_suspect": false,
-    "inner": 40,
-    "reps": 10
+    "inner": 159,
+    "reps": 10,
+    "input_copies": 29
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 9457664.0,
-    "gbps": 111.39496823610601,
-    "gflops": 395.2133303552102,
-    "ideal_s": 8.943561039842507e-05,
+    "gbps": 99.70948396217302,
+    "gflops": 353.7549123508538,
+    "ideal_s": 8.460127760886396e-05,
     "bound": "memory",
-    "pct_of_roofline": 105.33972215030384
+    "pct_of_roofline": 89.19274075416897
    },
    "status": "ok"
   },
@@ -3079,6 +3262,7 @@
    "config": "down",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3086,6 +3270,7 @@
    "config": "down",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "naive: dequantize then matmul (no fused kernel for this format)",
    "correctness": {
     "passed": true,
@@ -3100,23 +3285,24 @@
     "max_abs_err": 0.0015201568603515625
    },
    "timing": {
-    "median_s": 0.009534667013213038,
-    "min_s": 0.009513645549304783,
-    "max_s": 0.009601270488929003,
-    "latency_s": 0.009665500023402274,
-    "scaling_ratio": null,
+    "median_s": 0.009459958004299551,
+    "min_s": 0.009451771038584411,
+    "max_s": 0.009480250009801239,
+    "latency_s": 0.009616459021344781,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 2,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 29
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 9457664.0,
-    "gbps": 0.9919238906711342,
-    "gflops": 3.5192033401376923,
-    "ideal_s": 8.943561039842507e-05,
+    "gbps": 0.9997575037544026,
+    "gflops": 3.5469958729995956,
+    "ideal_s": 8.460127760886396e-05,
     "bound": "memory",
-    "pct_of_roofline": 0.9380045498650993
+    "pct_of_roofline": 0.894309230235617
    },
    "status": "ok"
   },
@@ -3125,6 +3311,7 @@
    "config": "down",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "naive: dequantize then matmul, compiled",
    "correctness": {
     "passed": true,
@@ -3139,23 +3326,24 @@
     "max_abs_err": 0.0009698867797851562
    },
    "timing": {
-    "median_s": 0.000272352543946069,
-    "min_s": 0.00026727561803104787,
-    "max_s": 0.0008232468434681112,
-    "latency_s": 0.0004988749278709292,
-    "scaling_ratio": 1.3761269588707628,
+    "median_s": 0.0002529221009867995,
+    "min_s": 0.0002513858709025426,
+    "max_s": 0.0002538061589407532,
+    "latency_s": 0.000476792105473578,
+    "marginal_s": 0.0002493140950369147,
     "scaling_suspect": false,
-    "inner": 13,
-    "reps": 10
+    "inner": 69,
+    "reps": 10,
+    "input_copies": 29
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 9457664.0,
-    "gbps": 34.72581479493284,
-    "gflops": 123.20219783459932,
-    "ideal_s": 8.943561039842507e-05,
+    "gbps": 37.39358467725845,
+    "gflops": 132.66706179129548,
+    "ideal_s": 8.460127760886396e-05,
     "bound": "memory",
-    "pct_of_roofline": 32.83817698289428
+    "pct_of_roofline": 33.4495393161705
    },
    "status": "ok"
   },
@@ -3164,6 +3352,7 @@
    "config": "down",
    "backend": "tinygrad",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "naive: dequantize then matmul (tinygrad fuses what it can)",
    "correctness": {
     "passed": true,
@@ -3178,23 +3367,24 @@
     "max_abs_err": 0.0011508464813232422
    },
    "timing": {
-    "median_s": 0.0001614279195515288,
-    "min_s": 0.00013582545924126297,
-    "max_s": 0.00035834570440488895,
-    "latency_s": 0.0004728749627247453,
-    "scaling_ratio": 1.0222430167451675,
+    "median_s": 0.0001284386646002531,
+    "min_s": 0.0001278480002656579,
+    "max_s": 0.00013041500002145768,
+    "latency_s": 0.00045149994548410177,
+    "marginal_s": 0.000125671096611768,
     "scaling_suspect": false,
-    "inner": 37,
-    "reps": 10
+    "inner": 125,
+    "reps": 10,
+    "input_copies": 29
    },
    "metrics": {
     "flops": 33554432.0,
     "bytes": 9457664.0,
-    "gbps": 58.58753570184651,
-    "gflops": 207.86015265029306,
-    "ideal_s": 8.943561039842507e-05,
+    "gbps": 73.63564569466385,
+    "gflops": 261.24868320947866,
+    "ideal_s": 8.460127760886396e-05,
     "bound": "memory",
-    "pct_of_roofline": 55.40281423863402
+    "pct_of_roofline": 65.86901060687083
    },
    "status": "ok"
   },
@@ -3203,6 +3393,7 @@
    "config": "down",
    "backend": "triton_msl",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3210,6 +3401,7 @@
    "config": "down",
    "backend": "tilelang",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3217,6 +3409,7 @@
    "config": "down",
    "backend": "mojo",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -3225,6 +3418,7 @@
    "config": "down",
    "backend": "numba_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3232,6 +3426,7 @@
    "config": "lm_head",
    "backend": "mlx_ops",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3245,23 +3440,24 @@
     "max_abs_err": 0.0009765625
    },
    "timing": {
-    "median_s": 0.0018256562616443262,
-    "min_s": 0.001483781248680316,
-    "max_s": 0.0019048593676416203,
-    "latency_s": 0.0017767079407349229,
-    "scaling_ratio": 0.8662980768015991,
+    "median_s": 0.0015616590813310308,
+    "min_s": 0.0014450871808962388,
+    "max_s": 0.0017380870942195709,
+    "latency_s": 0.0017652499955147505,
+    "marginal_s": 0.001541722216643393,
     "scaling_suspect": false,
-    "inner": 8,
-    "reps": 10
+    "inner": 11,
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 525336576.0,
     "bytes": 148011520.0,
-    "gbps": 81.07304924240746,
-    "gflops": 287.7521837143875,
-    "ideal_s": 0.0013996585877018575,
+    "gbps": 94.77838138260435,
+    "gflops": 336.3964531568862,
+    "ideal_s": 0.0013240017506257274,
     "bound": "memory",
-    "pct_of_roofline": 76.66605248247649
+    "pct_of_roofline": 84.78174055103347
    },
    "status": "ok"
   },
@@ -3270,6 +3466,7 @@
    "config": "lm_head",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3277,6 +3474,7 @@
    "config": "lm_head",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "naive: dequantize then matmul (no fused kernel for this format)",
    "correctness": {
     "passed": true,
@@ -3291,23 +3489,24 @@
     "max_abs_err": 0.001966238021850586
    },
    "timing": {
-    "median_s": 0.14528799999970943,
-    "min_s": 0.14471554197371006,
-    "max_s": 0.14640333293937147,
-    "latency_s": 0.14547787490300834,
-    "scaling_ratio": null,
+    "median_s": 0.14433645794633776,
+    "min_s": 0.14350224996451288,
+    "max_s": 0.14697079197503626,
+    "latency_s": 0.1436779579380527,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 1,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 525336576.0,
     "bytes": 148011520.0,
-    "gbps": 1.0187456637870713,
-    "gflops": 3.615829084308757,
-    "ideal_s": 0.0013996585877018575,
+    "gbps": 1.0254617724859825,
+    "gflops": 3.639666536609293,
+    "ideal_s": 0.0013240017506257274,
     "bound": "memory",
-    "pct_of_roofline": 0.9633683357914327
+    "pct_of_roofline": 0.9173023707689795
    },
    "status": "ok"
   },
@@ -3316,6 +3515,7 @@
    "config": "lm_head",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "naive: dequantize then matmul, compiled",
    "correctness": {
     "passed": true,
@@ -3330,23 +3530,24 @@
     "max_abs_err": 0.0009765625
    },
    "timing": {
-    "median_s": 0.005803569336421788,
-    "min_s": 0.005773777995879452,
-    "max_s": 0.005842666646155219,
-    "latency_s": 0.006019250024110079,
-    "scaling_ratio": null,
+    "median_s": 0.005777777987532318,
+    "min_s": 0.0057738193233187,
+    "max_s": 0.006166791659779847,
+    "latency_s": 0.005987999960780144,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 3,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 525336576.0,
     "bytes": 148011520.0,
-    "gbps": 25.503532640010995,
-    "gflops": 90.51956572709757,
-    "ideal_s": 0.0013996585877018575,
+    "gbps": 25.61737753153363,
+    "gflops": 90.92363485298448,
+    "ideal_s": 0.0013240017506257274,
     "bound": "memory",
-    "pct_of_roofline": 24.11720282064937
+    "pct_of_roofline": 22.91541408276241
    },
    "status": "ok"
   },
@@ -3355,6 +3556,7 @@
    "config": "lm_head",
    "backend": "tinygrad",
    "category": "inference",
+   "compute_dtype": "fp16",
    "note": "naive: dequantize then matmul (tinygrad fuses what it can)",
    "correctness": {
     "passed": true,
@@ -3369,23 +3571,24 @@
     "max_abs_err": 0.0016384124755859375
    },
    "timing": {
-    "median_s": 0.008307854470331222,
-    "min_s": 0.008300208020955324,
-    "max_s": 0.008353520999662578,
-    "latency_s": 0.008516375091858208,
-    "scaling_ratio": null,
+    "median_s": 0.008613500045612454,
+    "min_s": 0.008543770993128419,
+    "max_s": 0.008679083490278572,
+    "latency_s": 0.008563250070437789,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 2,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 525336576.0,
     "bytes": 148011520.0,
-    "gbps": 17.81585372355457,
-    "gflops": 63.23372392668496,
-    "ideal_s": 0.0013996585877018575,
+    "gbps": 17.18366740769847,
+    "gflops": 60.98990807663558,
+    "ideal_s": 0.0013240017506257274,
     "bound": "memory",
-    "pct_of_roofline": 16.84741340499258
+    "pct_of_roofline": 15.371239839955042
    },
    "status": "ok"
   },
@@ -3394,6 +3597,7 @@
    "config": "lm_head",
    "backend": "triton_msl",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3401,6 +3605,7 @@
    "config": "lm_head",
    "backend": "tilelang",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3408,6 +3613,7 @@
    "config": "lm_head",
    "backend": "mojo",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -3416,6 +3622,7 @@
    "config": "lm_head",
    "backend": "numba_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3423,6 +3630,7 @@
    "config": "S1024",
    "backend": "mlx_ops",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3436,23 +3644,24 @@
     "max_abs_err": 6.102025508880615e-05
    },
    "timing": {
-    "median_s": 3.434239340055248e-05,
-    "min_s": 3.195017242156293e-05,
-    "max_s": 9.929710928269702e-05,
-    "latency_s": 0.0002472919877618551,
-    "scaling_ratio": 1.368351420870111,
+    "median_s": 2.7124654535121845e-05,
+    "min_s": 2.6711900474102292e-05,
+    "max_s": 2.7573320471799998e-05,
+    "latency_s": 0.00028074998408555984,
+    "marginal_s": 2.6003216643242494e-05,
     "scaling_suspect": false,
-    "inner": 46,
-    "reps": 10
+    "inner": 362,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 8388608.0,
     "bytes": 2105344.0,
-    "gbps": 61.30452165765856,
-    "gflops": 244.2639306515267,
-    "ideal_s": 1.990900985049393e-05,
+    "gbps": 77.61735720076858,
+    "gflops": 309.2613765509223,
+    "ideal_s": 1.883285261626508e-05,
     "bound": "memory",
-    "pct_of_roofline": 57.972109335203314
+    "pct_of_roofline": 69.43075566872093
    },
    "status": "ok"
   },
@@ -3461,6 +3670,7 @@
    "config": "S1024",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3468,6 +3678,7 @@
    "config": "S1024",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3481,23 +3692,24 @@
     "max_abs_err": 7.447600364685059e-05
    },
    "timing": {
-    "median_s": 6.135293926276704e-05,
-    "min_s": 5.989829557673896e-05,
-    "max_s": 0.00023477573481881444,
-    "latency_s": 0.00028183392714709044,
-    "scaling_ratio": 1.523374255236304,
+    "median_s": 5.782291543884919e-05,
+    "min_s": 5.761025374970184e-05,
+    "max_s": 5.8163780396660934e-05,
+    "latency_s": 0.00028437504079192877,
+    "marginal_s": 5.7079061531485656e-05,
     "scaling_suspect": false,
-    "inner": 34,
-    "reps": 10
+    "inner": 260,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 8388608.0,
     "bytes": 2105344.0,
-    "gbps": 34.31529157850242,
-    "gflops": 136.72707617271,
-    "ideal_s": 1.990900985049393e-05,
+    "gbps": 36.41020145769912,
+    "gflops": 145.07411008826423,
+    "ideal_s": 1.883285261626508e-05,
     "bound": "memory",
-    "pct_of_roofline": 32.44996912898681
+    "pct_of_roofline": 32.56987731132621
    },
    "status": "ok"
   },
@@ -3506,6 +3718,7 @@
    "config": "S1024",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3519,23 +3732,24 @@
     "max_abs_err": 7.447600364685059e-05
    },
    "timing": {
-    "median_s": 6.995203015817837e-05,
-    "min_s": 6.590657655827023e-05,
-    "max_s": 0.0002478737257082354,
-    "latency_s": 0.0002821671077981591,
-    "scaling_ratio": 1.4620876166105146,
+    "median_s": 6.497628423624595e-05,
+    "min_s": 6.413570349380787e-05,
+    "max_s": 6.548633197094259e-05,
+    "latency_s": 0.0002954159863293171,
+    "marginal_s": 6.433552572209583e-05,
     "scaling_suspect": false,
-    "inner": 33,
-    "reps": 10
+    "inner": 253,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 8388608.0,
     "bytes": 2105344.0,
-    "gbps": 30.096967811217354,
-    "gflops": 119.91943594819676,
-    "ideal_s": 1.990900985049393e-05,
+    "gbps": 32.40172971949616,
+    "gflops": 129.10261180063839,
+    "ideal_s": 1.883285261626508e-05,
     "bound": "memory",
-    "pct_of_roofline": 28.4609464592734
+    "pct_of_roofline": 28.9841945220984
    },
    "status": "ok"
   },
@@ -3544,6 +3758,7 @@
    "config": "S1024",
    "backend": "tinygrad",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3557,23 +3772,24 @@
     "max_abs_err": 6.102025508880615e-05
    },
    "timing": {
-    "median_s": 0.00029371273826415604,
-    "min_s": 0.00028669299851906925,
-    "max_s": 0.0006105372633196806,
-    "latency_s": 0.0003540419274941087,
-    "scaling_ratio": 1.0084615601087696,
+    "median_s": 0.00011107359117792024,
+    "min_s": 0.00010874458398161964,
+    "max_s": 0.00011260498030861089,
+    "latency_s": 0.00037870905362069607,
+    "marginal_s": 0.00011158332826794479,
     "scaling_suspect": false,
-    "inner": 19,
-    "reps": 10
+    "inner": 154,
+    "reps": 10,
+    "input_copies": 64
    },
    "metrics": {
     "flops": 8388608.0,
     "bytes": 2105344.0,
-    "gbps": 7.168037765207581,
-    "gflops": 28.560586270710356,
-    "ideal_s": 1.990900985049393e-05,
+    "gbps": 18.954496542995635,
+    "gflops": 75.52297455263633,
+    "ideal_s": 1.883285261626508e-05,
     "bound": "memory",
-    "pct_of_roofline": 6.778395097249201
+    "pct_of_roofline": 16.95529280771897
    },
    "status": "ok"
   },
@@ -3582,6 +3798,7 @@
    "config": "S1024",
    "backend": "triton_msl",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3589,6 +3806,7 @@
    "config": "S1024",
    "backend": "tilelang",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3596,6 +3814,7 @@
    "config": "S1024",
    "backend": "mojo",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -3604,6 +3823,7 @@
    "config": "S1024",
    "backend": "numba_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3611,6 +3831,7 @@
    "config": "S8192",
    "backend": "mlx_ops",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3624,23 +3845,24 @@
     "max_abs_err": 2.3093074560165405e-05
    },
    "timing": {
-    "median_s": 0.00019664350353802243,
-    "min_s": 0.0001913263889340063,
-    "max_s": 0.0005529513905963136,
-    "latency_s": 0.000462166965007782,
-    "scaling_ratio": 1.3198579881516683,
+    "median_s": 0.00016869845339241102,
+    "min_s": 0.00016665592856858808,
+    "max_s": 0.00017297765979370504,
+    "latency_s": 0.0004667920293286443,
+    "marginal_s": 0.00016506279384946986,
     "scaling_suspect": false,
-    "inner": 18,
-    "reps": 10
+    "inner": 97,
+    "reps": 10,
+    "input_copies": 16
    },
    "metrics": {
     "flops": 67108864.0,
     "bytes": 16785408.0,
-    "gbps": 85.35958573762099,
-    "gflops": 341.27170637510545,
-    "ideal_s": 0.00015872981005315978,
+    "gbps": 99.4994776920409,
+    "gflops": 397.8036706945822,
+    "ideal_s": 0.00015014986385496947,
     "bound": "memory",
-    "pct_of_roofline": 80.71957994913788
+    "pct_of_roofline": 89.00488465398345
    },
    "status": "ok"
   },
@@ -3649,6 +3871,7 @@
    "config": "S8192",
    "backend": "mlx_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3656,6 +3879,7 @@
    "config": "S8192",
    "backend": "torch_mps",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3669,23 +3893,24 @@
     "max_abs_err": 2.3011118173599243e-05
    },
    "timing": {
-    "median_s": 0.0002642249998946985,
-    "min_s": 0.0002623833327864607,
-    "max_s": 0.00047101940338810285,
-    "latency_s": 0.000491832965053618,
-    "scaling_ratio": 1.3823963143981934,
+    "median_s": 0.00024809239202759403,
+    "min_s": 0.0002467379132555663,
+    "max_s": 0.0002487862324072183,
+    "latency_s": 0.0004970839945599437,
+    "marginal_s": 0.00024378446351665145,
     "scaling_suspect": false,
-    "inner": 15,
-    "reps": 10
+    "inner": 69,
+    "reps": 10,
+    "input_copies": 16
    },
    "metrics": {
     "flops": 67108864.0,
     "bytes": 16785408.0,
-    "gbps": 63.526948648649764,
-    "gflops": 253.9837790774714,
-    "ideal_s": 0.00015872981005315978,
+    "gbps": 67.65789092852572,
+    "gflops": 270.49948388798566,
+    "ideal_s": 0.00015014986385496947,
     "bound": "memory",
-    "pct_of_roofline": 60.07372887365629
+    "pct_of_roofline": 60.521752653450605
    },
    "status": "ok"
   },
@@ -3694,6 +3919,7 @@
    "config": "S8192",
    "backend": "torch_compile",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3707,23 +3933,24 @@
     "max_abs_err": 2.3011118173599243e-05
    },
    "timing": {
-    "median_s": 0.00028451508842408657,
-    "min_s": 0.0002752310935069214,
-    "max_s": 0.0008322916374626485,
-    "latency_s": 0.0005404589464887977,
-    "scaling_ratio": 1.588594113011392,
+    "median_s": 0.0002548206526705104,
+    "min_s": 0.0002517028985059132,
+    "max_s": 0.0002819166663845164,
+    "latency_s": 0.0005134589737281203,
+    "marginal_s": 0.00025101201922202913,
     "scaling_suspect": false,
-    "inner": 11,
-    "reps": 10
+    "inner": 69,
+    "reps": 10,
+    "input_copies": 16
    },
    "metrics": {
     "flops": 67108864.0,
     "bytes": 16785408.0,
-    "gbps": 58.99654775067801,
-    "gflops": 235.87101960641985,
-    "ideal_s": 0.00015872981005315978,
+    "gbps": 65.87145831426764,
+    "gflops": 263.3572408543097,
+    "ideal_s": 0.00015014986385496947,
     "bound": "memory",
-    "pct_of_roofline": 55.789593069511874
+    "pct_of_roofline": 58.92374196573347
    },
    "status": "ok"
   },
@@ -3732,6 +3959,7 @@
    "config": "S8192",
    "backend": "tinygrad",
    "category": "inference",
+   "compute_dtype": "fp16",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3745,23 +3973,24 @@
     "max_abs_err": 1.5135854482650757e-05
    },
    "timing": {
-    "median_s": 0.0017897975631058216,
-    "min_s": 0.0017354524295244897,
-    "max_s": 0.0018141844276604907,
-    "latency_s": 0.0018570839893072844,
-    "scaling_ratio": null,
+    "median_s": 0.0015491288239982996,
+    "min_s": 0.0015253485497933898,
+    "max_s": 0.0015962575456466186,
+    "latency_s": 0.0018674160819500685,
+    "marginal_s": 0.0015105324564501643,
     "scaling_suspect": false,
-    "inner": 7,
-    "reps": 10
+    "inner": 11,
+    "reps": 10,
+    "input_copies": 16
    },
    "metrics": {
     "flops": 67108864.0,
     "bytes": 16785408.0,
-    "gbps": 9.378383536779666,
-    "gflops": 37.49522593133187,
-    "ideal_s": 0.00015872981005315978,
+    "gbps": 10.835385501818294,
+    "gflops": 43.320389473350644,
+    "ideal_s": 0.00015014986385496947,
     "bound": "memory",
-    "pct_of_roofline": 8.868590131373136
+    "pct_of_roofline": 9.692535670947807
    },
    "status": "ok"
   },
@@ -3770,6 +3999,7 @@
    "config": "S8192",
    "backend": "triton_msl",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3777,6 +4007,7 @@
    "config": "S8192",
    "backend": "tilelang",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3784,6 +4015,7 @@
    "config": "S8192",
    "backend": "mojo",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -3792,6 +4024,7 @@
    "config": "S8192",
    "backend": "numba_metal",
    "category": "inference",
+   "compute_dtype": "fp16",
    "status": "unsupported"
   },
   {
@@ -3799,6 +4032,7 @@
    "config": "train",
    "backend": "mlx_ops",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3812,23 +4046,24 @@
     "max_abs_err": 5.960464477539063e-08
    },
    "timing": {
-    "median_s": 0.004879639018326998,
-    "min_s": 0.004811277690653999,
-    "max_s": 0.004967485981372495,
-    "latency_s": 0.005077207926660776,
-    "scaling_ratio": null,
+    "median_s": 0.005551694659516215,
+    "min_s": 0.004807264000798265,
+    "max_s": 0.005920555675402284,
+    "latency_s": 0.0050420829793438315,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 3,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 67108864.0,
     "bytes": 201326592.0,
-    "gbps": 41.258501139911274,
-    "gflops": 13.75283371330376,
-    "ideal_s": 0.0019038281170651317,
+    "gbps": 36.26398862821176,
+    "gflops": 12.08799620940392,
+    "ideal_s": 0.00180091901127366,
     "bound": "memory",
-    "pct_of_roofline": 39.015757311446905
+    "pct_of_roofline": 32.43908611196199
    },
    "status": "ok"
   },
@@ -3837,6 +4072,7 @@
    "config": "train",
    "backend": "mlx_metal",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3850,23 +4086,24 @@
     "max_abs_err": 5.960464477539063e-08
    },
    "timing": {
-    "median_s": 0.002135182250640355,
-    "min_s": 0.0021102551254443824,
-    "max_s": 0.0022673333733109757,
-    "latency_s": 0.0024513750104233623,
-    "scaling_ratio": 1.0077495794668043,
+    "median_s": 0.0022193906333995983,
+    "min_s": 0.002144708385458216,
+    "max_s": 0.002266718744067475,
+    "latency_s": 0.002405750099569559,
+    "marginal_s": 0.0022020695226577422,
     "scaling_suspect": false,
     "inner": 8,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 67108864.0,
     "bytes": 201326592.0,
-    "gbps": 94.29012063940716,
-    "gflops": 31.430040213135722,
-    "ideal_s": 0.0019038281170651317,
+    "gbps": 90.7125536939001,
+    "gflops": 30.237517897966697,
+    "ideal_s": 0.00180091901127366,
     "bound": "memory",
-    "pct_of_roofline": 89.16466575601035
+    "pct_of_roofline": 81.14475136425463
    },
    "status": "ok"
   },
@@ -3875,6 +4112,7 @@
    "config": "train",
    "backend": "torch_mps",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3888,23 +4126,24 @@
     "max_abs_err": 5.960464477539063e-08
    },
    "timing": {
-    "median_s": 0.0035575918154790998,
-    "min_s": 0.0034392081899568437,
-    "max_s": 0.0036953083937987683,
-    "latency_s": 0.0037484579952433705,
-    "scaling_ratio": null,
+    "median_s": 0.00341599159874022,
+    "min_s": 0.0034098834032192825,
+    "max_s": 0.0034840166103094817,
+    "latency_s": 0.0036444170400500298,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 5,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 67108864.0,
     "bytes": 201326592.0,
-    "gbps": 56.59069461651755,
-    "gflops": 18.86356487217252,
-    "ideal_s": 0.0019038281170651317,
+    "gbps": 58.93650091945396,
+    "gflops": 19.645500306484657,
+    "ideal_s": 0.00180091901127366,
     "bound": "memory",
-    "pct_of_roofline": 53.51451812941457
+    "pct_of_roofline": 52.720241230623024
    },
    "status": "ok"
   },
@@ -3913,6 +4152,7 @@
    "config": "train",
    "backend": "torch_compile",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3926,23 +4166,24 @@
     "max_abs_err": 5.960464477539063e-08
    },
    "timing": {
-    "median_s": 0.0020887031278107315,
-    "min_s": 0.002068114627036266,
-    "max_s": 0.0021109166264068335,
-    "latency_s": 0.0023112919880077243,
-    "scaling_ratio": 1.0790087902577015,
+    "median_s": 0.0020116574467263287,
+    "min_s": 0.0020062593329283926,
+    "max_s": 0.0020241758967232374,
+    "latency_s": 0.0023327500093728304,
+    "marginal_s": 0.0019719287187659313,
     "scaling_suspect": false,
-    "inner": 8,
-    "reps": 10
+    "inner": 9,
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 67108864.0,
     "bytes": 201326592.0,
-    "gbps": 96.3883231270975,
-    "gflops": 32.129441042365826,
-    "ideal_s": 0.0019038281170651317,
+    "gbps": 100.07995761287732,
+    "gflops": 33.35998587095911,
+    "ideal_s": 0.00180091901127366,
     "bound": "memory",
-    "pct_of_roofline": 91.14881342953817
+    "pct_of_roofline": 89.52413912241302
    },
    "status": "ok"
   },
@@ -3951,6 +4192,7 @@
    "config": "train",
    "backend": "tinygrad",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -3964,23 +4206,24 @@
     "max_abs_err": 2.682209014892578e-07
    },
    "timing": {
-    "median_s": 0.004014416510472074,
-    "min_s": 0.003964145755162463,
-    "max_s": 0.004083947977051139,
-    "latency_s": 0.004023791989311576,
-    "scaling_ratio": null,
+    "median_s": 0.003843000013148412,
+    "min_s": 0.00380395824322477,
+    "max_s": 0.0038758852460887283,
+    "latency_s": 0.004262833041138947,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 4,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 67108864.0,
     "bytes": 201326592.0,
-    "gbps": 50.150897764299266,
-    "gflops": 16.71696592143309,
-    "ideal_s": 0.0019038281170651317,
+    "gbps": 52.387871795780036,
+    "gflops": 17.46262393192668,
+    "ideal_s": 0.00180091901127366,
     "bound": "memory",
-    "pct_of_roofline": 47.42477797455181
+    "pct_of_roofline": 46.86232123632602
    },
    "status": "ok"
   },
@@ -3989,6 +4232,7 @@
    "config": "train",
    "backend": "triton_msl",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -4002,23 +4246,24 @@
     "max_abs_err": 5.960464477539063e-08
    },
    "timing": {
-    "median_s": 0.002665263833478093,
-    "min_s": 0.002652972179930657,
-    "max_s": 0.002678569503283749,
-    "latency_s": 0.002914416021667421,
-    "scaling_ratio": null,
+    "median_s": 0.0020841978694079444,
+    "min_s": 0.0020804999949177727,
+    "max_s": 0.0021011458738939837,
+    "latency_s": 0.0023502919357270002,
+    "marginal_s": 0.002043624990619719,
     "scaling_suspect": false,
-    "inner": 6,
-    "reps": 10
+    "inner": 8,
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 67108864.0,
     "bytes": 201326592.0,
-    "gbps": 75.5372092890611,
-    "gflops": 25.179069763020365,
-    "ideal_s": 0.0019038281170651317,
+    "gbps": 96.59667872954432,
+    "gflops": 32.19889290984811,
+    "ideal_s": 0.00180091901127366,
     "bound": "memory",
-    "pct_of_roofline": 71.43113162574568
+    "pct_of_roofline": 86.4082550753804
    },
    "status": "ok"
   },
@@ -4027,6 +4272,7 @@
    "config": "train",
    "backend": "tilelang",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   },
   {
@@ -4034,6 +4280,7 @@
    "config": "train",
    "backend": "mojo",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -4042,6 +4289,7 @@
    "config": "train",
    "backend": "numba_metal",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   },
   {
@@ -4049,6 +4297,7 @@
    "config": "train",
    "backend": "mlx_ops",
    "category": "training",
+   "compute_dtype": "fp32",
    "note": "mx.vjp of mx.fast.rms_norm (fwd+bwd)",
    "correctness": {
     "passed": true,
@@ -4069,23 +4318,24 @@
     "max_abs_err": 0.00032806396484375
    },
    "timing": {
-    "median_s": 0.004965749918483198,
-    "min_s": 0.0020671249367296696,
-    "max_s": 0.1330248749582097,
-    "latency_s": 0.002458499977365136,
-    "scaling_ratio": null,
+    "median_s": 0.0011366171893314458,
+    "min_s": 0.0011344869344611652,
+    "max_s": 0.001151630247477442,
+    "latency_s": 0.0014578329864889383,
+    "marginal_s": 0.0011168229199635487,
     "scaling_suspect": false,
-    "inner": 1,
-    "reps": 10
+    "inner": 16,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 100679680.0,
-    "gbps": 20.274818839598936,
-    "gflops": 16.892932865540526,
-    "ideal_s": 0.0009520689924613635,
+    "gbps": 88.57835421195716,
+    "gflops": 73.80328292355098,
+    "ideal_s": 0.0009006060648011589,
     "bound": "memory",
-    "pct_of_roofline": 19.17271324755266
+    "pct_of_roofline": 79.23565411947466
    },
    "status": "ok"
   },
@@ -4094,6 +4344,7 @@
    "config": "train",
    "backend": "mlx_metal",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -4113,23 +4364,24 @@
     "max_abs_err": 0.00031280517578125
    },
    "timing": {
-    "median_s": 0.001092932688502165,
-    "min_s": 0.001063820538827433,
-    "max_s": 0.001135676302230702,
-    "latency_s": 0.0014156660763546824,
-    "scaling_ratio": 1.0965402382918528,
+    "median_s": 0.0010862421913770959,
+    "min_s": 0.0010842604388017207,
+    "max_s": 0.0010998254947480746,
+    "latency_s": 0.0014108329778537154,
+    "marginal_s": 0.0010704131758150954,
     "scaling_suspect": false,
-    "inner": 13,
-    "reps": 10
+    "inner": 16,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 100679680.0,
-    "gbps": 92.1188295117962,
-    "gflops": 76.7531988772004,
-    "ideal_s": 0.0009520689924613635,
+    "gbps": 92.68621749295357,
+    "gflops": 77.22594525043486,
+    "ideal_s": 0.0009006060648011589,
     "bound": "memory",
-    "pct_of_roofline": 87.11140242004734
+    "pct_of_roofline": 82.9102452427672
    },
    "status": "ok"
   },
@@ -4138,6 +4390,7 @@
    "config": "train",
    "backend": "torch_mps",
    "category": "training",
+   "compute_dtype": "fp32",
    "note": "torch.func.vjp of F.rms_norm (fwd+bwd)",
    "correctness": {
     "passed": true,
@@ -4158,23 +4411,24 @@
     "max_abs_err": 0.00034332275390625
    },
    "timing": {
-    "median_s": 0.014912417042069137,
-    "min_s": 0.014869041042402387,
-    "max_s": 0.015114624984562397,
-    "latency_s": 0.01492008299101144,
-    "scaling_ratio": null,
+    "median_s": 0.01492179196793586,
+    "min_s": 0.014799459022469819,
+    "max_s": 0.01509899995289743,
+    "latency_s": 0.014855209039524198,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 1,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 100679680.0,
-    "gbps": 6.75139916728284,
-    "gflops": 5.625250404635987,
-    "ideal_s": 0.0009520689924613635,
+    "gbps": 6.747157460467336,
+    "gflops": 5.621716224181084,
+    "ideal_s": 0.0009006060648011589,
     "bound": "memory",
-    "pct_of_roofline": 6.384404283862902
+    "pct_of_roofline": 6.035508782969183
    },
    "status": "ok"
   },
@@ -4183,6 +4437,7 @@
    "config": "train",
    "backend": "torch_compile",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -4202,23 +4457,24 @@
     "max_abs_err": 0.00032806396484375
    },
    "timing": {
-    "median_s": 0.0026579333934932947,
-    "min_s": 0.002653174987062812,
-    "max_s": 0.0026688165962696075,
-    "latency_s": 0.00293504202272743,
-    "scaling_ratio": null,
+    "median_s": 0.002661361165034274,
+    "min_s": 0.002658069502407064,
+    "max_s": 0.002672492992132902,
+    "latency_s": 0.0029346670489758253,
+    "marginal_s": null,
     "scaling_suspect": false,
-    "inner": 5,
-    "reps": 10
+    "inner": 6,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 100679680.0,
-    "gbps": 37.87893264988019,
-    "gflops": 31.560640385254118,
-    "ideal_s": 0.0009520689924613635,
+    "gbps": 37.83014546193823,
+    "gflops": 31.519991011411513,
+    "ideal_s": 0.0009006060648011589,
     "bound": "memory",
-    "pct_of_roofline": 35.819896570473084
+    "pct_of_roofline": 33.840054353899035
    },
    "status": "ok"
   },
@@ -4227,6 +4483,7 @@
    "config": "train",
    "backend": "tinygrad",
    "category": "training",
+   "compute_dtype": "fp32",
    "note": "tinygrad autograd (fwd+bwd)",
    "correctness": {
     "passed": true,
@@ -4247,23 +4504,24 @@
     "max_abs_err": 0.0003509521484375
    },
    "timing": {
-    "median_s": 0.004644000000553206,
-    "min_s": 0.004554166516754776,
-    "max_s": 0.004707885498646647,
-    "latency_s": 0.004680666956119239,
-    "scaling_ratio": null,
+    "median_s": 0.005402083246735856,
+    "min_s": 0.005091301980428398,
+    "max_s": 0.006221072981134057,
+    "latency_s": 0.004908042028546333,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 4,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 100679680.0,
-    "gbps": 21.679517654609555,
-    "gflops": 18.063324717917155,
-    "ideal_s": 0.0009520689924613635,
+    "gbps": 18.637195208132805,
+    "gflops": 15.528468586759962,
+    "ideal_s": 0.0009006060648011589,
     "bound": "memory",
-    "pct_of_roofline": 20.501054960119518
+    "pct_of_roofline": 16.67145846642292
    },
    "status": "ok"
   },
@@ -4272,43 +4530,45 @@
    "config": "train",
    "backend": "triton_msl",
    "category": "training",
-   "note": "Liger-style: 32 rows per program, dw partials in registers",
+   "compute_dtype": "fp32",
+   "note": "Liger-style row kernel + dw partials (1 row/program was fastest here)",
    "correctness": {
     "passed": true,
     "outputs": {
      "dx": {
-      "max_abs_err": 9.5367431640625e-07,
+      "max_abs_err": 1.1920928955078125e-06,
       "rtol": 0.001,
       "atol": 0.0001,
       "passed": true
      },
      "dw": {
-      "max_abs_err": 0.0003204345703125,
+      "max_abs_err": 0.000335693359375,
       "rtol": 0.001,
       "atol": 0.0001,
       "passed": true
      }
     },
-    "max_abs_err": 0.0003204345703125
+    "max_abs_err": 0.000335693359375
    },
    "timing": {
-    "median_s": 0.017894291901029646,
-    "min_s": 0.017856750055216253,
-    "max_s": 0.0184128750115633,
-    "latency_s": 0.018360875081270933,
-    "scaling_ratio": null,
+    "median_s": 0.0025329701436151352,
+    "min_s": 0.0025162024290433954,
+    "max_s": 0.002536625002643892,
+    "latency_s": 0.002804958028718829,
+    "marginal_s": null,
     "scaling_suspect": false,
-    "inner": 1,
-    "reps": 10
+    "inner": 7,
+    "reps": 10,
+    "input_copies": 4
    },
    "metrics": {
     "flops": 83886080.0,
     "bytes": 100679680.0,
-    "gbps": 5.626357307505799,
-    "gflops": 4.687868090224524,
-    "ideal_s": 0.0009520689924613635,
+    "gbps": 39.74767734779012,
+    "gflops": 33.11767421003831,
+    "ideal_s": 0.0009006060648011589,
     "bound": "memory",
-    "pct_of_roofline": 5.320517837347791
+    "pct_of_roofline": 35.5553367682331
    },
    "status": "ok"
   },
@@ -4317,6 +4577,7 @@
    "config": "train",
    "backend": "tilelang",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   },
   {
@@ -4324,6 +4585,7 @@
    "config": "train",
    "backend": "mojo",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -4332,6 +4594,7 @@
    "config": "train",
    "backend": "numba_metal",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   },
   {
@@ -4339,6 +4602,7 @@
    "config": "V32k",
    "backend": "mlx_ops",
    "category": "training",
+   "compute_dtype": "fp32",
    "note": "mx.value_and_grad (fwd+bwd)",
    "correctness": {
     "passed": true,
@@ -4359,23 +4623,24 @@
     "max_abs_err": 1.4551915228366852e-10
    },
    "timing": {
-    "median_s": 0.002313291624886915,
-    "min_s": 0.0020651562517741695,
-    "max_s": 0.002385770741966553,
-    "latency_s": 0.0025583748938515782,
-    "scaling_ratio": 1.0881321602768452,
+    "median_s": 0.002202636994687574,
+    "min_s": 0.0020054225710087587,
+    "max_s": 0.0022923274331593086,
+    "latency_s": 0.0023132499773055315,
+    "marginal_s": null,
     "scaling_suspect": false,
-    "inner": 8,
-    "reps": 10
+    "inner": 7,
+    "reps": 10,
+    "input_copies": 5
    },
    "metrics": {
     "flops": 98304000.0,
     "bytes": 131074052.0,
-    "gbps": 56.66127460536133,
-    "gflops": 42.49529066825095,
-    "ideal_s": 0.001239490834947711,
+    "gbps": 59.5077864923411,
+    "gflops": 44.63014116129636,
+    "ideal_s": 0.0011724916703078762,
     "bound": "memory",
-    "pct_of_roofline": 53.58126150689294
+    "pct_of_roofline": 53.23127111438462
    },
    "status": "ok"
   },
@@ -4384,6 +4649,7 @@
    "config": "V32k",
    "backend": "mlx_metal",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -4403,23 +4669,24 @@
     "max_abs_err": 4.3655745685100555e-11
    },
    "timing": {
-    "median_s": 0.0014726541936397552,
-    "min_s": 0.0014303875039331615,
-    "max_s": 0.0016998416045680641,
-    "latency_s": 0.0018520420417189598,
-    "scaling_ratio": 1.118303946357895,
+    "median_s": 0.0015244833077304066,
+    "min_s": 0.0014976875041611492,
+    "max_s": 0.0016121334047056735,
+    "latency_s": 0.001904499949887395,
+    "marginal_s": 0.0014897760120220482,
     "scaling_suspect": false,
     "inner": 10,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 5
    },
    "metrics": {
     "flops": 98304000.0,
     "bytes": 131074052.0,
-    "gbps": 89.00531609260042,
-    "gflops": 66.75294201759317,
-    "ideal_s": 0.001239490834947711,
+    "gbps": 85.97932908503807,
+    "gflops": 64.48348729140977,
+    "ideal_s": 0.0011724916703078762,
     "bound": "memory",
-    "pct_of_roofline": 84.16713443664825
+    "pct_of_roofline": 76.91075818031997
    },
    "status": "ok"
   },
@@ -4428,6 +4695,7 @@
    "config": "V32k",
    "backend": "torch_mps",
    "category": "training",
+   "compute_dtype": "fp32",
    "note": "torch.func.vjp of F.cross_entropy (fwd+bwd)",
    "correctness": {
     "passed": true,
@@ -4448,23 +4716,24 @@
     "max_abs_err": 5.820766091346741e-11
    },
    "timing": {
-    "median_s": 0.005948249987947444,
-    "min_s": 0.0059251666922743125,
-    "max_s": 0.005980680657861133,
-    "latency_s": 0.006161874975077808,
-    "scaling_ratio": null,
+    "median_s": 0.006152124997849266,
+    "min_s": 0.005911222309805453,
+    "max_s": 0.006571944337338209,
+    "latency_s": 0.006101209088228643,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 3,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 5
    },
    "metrics": {
     "flops": 98304000.0,
     "bytes": 131074052.0,
-    "gbps": 22.035733579722926,
-    "gflops": 16.52654145323197,
-    "ideal_s": 0.001239490834947711,
+    "gbps": 21.305492337334247,
+    "gflops": 15.978869095534682,
+    "ideal_s": 0.0011724916703078762,
     "bound": "memory",
-    "pct_of_roofline": 20.83790757717331
+    "pct_of_roofline": 19.058320023045205
    },
    "status": "ok"
   },
@@ -4473,6 +4742,7 @@
    "config": "V32k",
    "backend": "torch_compile",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -4492,23 +4762,24 @@
     "max_abs_err": 5.820766091346741e-11
    },
    "timing": {
-    "median_s": 0.0018060714272516115,
-    "min_s": 0.0017678154233310903,
-    "max_s": 0.0018367499911359378,
-    "latency_s": 0.002118875039741397,
-    "scaling_ratio": null,
+    "median_s": 0.0018267833977006376,
+    "min_s": 0.0018117208033800124,
+    "max_s": 0.0018933707964606584,
+    "latency_s": 0.002035749959759414,
+    "marginal_s": 0.0017953126225620508,
     "scaling_suspect": false,
-    "inner": 7,
-    "reps": 10
+    "inner": 10,
+    "reps": 10,
+    "input_copies": 5
    },
    "metrics": {
     "flops": 98304000.0,
     "bytes": 131074052.0,
-    "gbps": 72.57412415823548,
-    "gflops": 54.42974099290972,
-    "ideal_s": 0.001239490834947711,
+    "gbps": 71.75128269995348,
+    "gflops": 53.81261956055366,
+    "ideal_s": 0.0011724916703078762,
     "bound": "memory",
-    "pct_of_roofline": 68.6291148979587
+    "pct_of_roofline": 64.18339863301172
    },
    "status": "ok"
   },
@@ -4517,6 +4788,7 @@
    "config": "V32k",
    "backend": "tinygrad",
    "category": "training",
+   "compute_dtype": "fp32",
    "note": "tinygrad autograd (fwd+bwd)",
    "correctness": {
     "passed": true,
@@ -4537,23 +4809,24 @@
     "max_abs_err": 9.5367431640625e-07
    },
    "timing": {
-    "median_s": 0.004647979250876233,
-    "min_s": 0.004609864496160299,
-    "max_s": 0.004704770748503506,
-    "latency_s": 0.004705708008259535,
-    "scaling_ratio": null,
+    "median_s": 0.004368312511360273,
+    "min_s": 0.004323166765971109,
+    "max_s": 0.0047055000031832606,
+    "latency_s": 0.004974916926585138,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 4,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 5
    },
    "metrics": {
     "flops": 98304000.0,
     "bytes": 131074052.0,
-    "gbps": 28.20022313466439,
-    "gflops": 21.14983623936527,
-    "ideal_s": 0.001239490834947711,
+    "gbps": 30.005649014150805,
+    "gflops": 22.50388445065451,
+    "ideal_s": 0.0011724916703078762,
     "bound": "memory",
-    "pct_of_roofline": 26.66730568373435
+    "pct_of_roofline": 26.840837674930164
    },
    "status": "ok"
   },
@@ -4562,43 +4835,45 @@
    "config": "V32k",
    "backend": "triton_msl",
    "category": "training",
-   "note": "Liger-style: online max/sum-exp, then gradient pass (4096-wide blocks)",
+   "compute_dtype": "fp32",
+   "note": "Liger-style: online max/sum-exp, then gradient pass (256-wide blocks)",
    "correctness": {
     "passed": true,
     "outputs": {
      "loss": {
-      "max_abs_err": 0.0,
+      "max_abs_err": 9.5367431640625e-07,
       "rtol": 0.0001,
       "atol": 1e-05,
       "passed": true
      },
      "dlogits": {
-      "max_abs_err": 2.9103830456733704e-11,
+      "max_abs_err": 5.820766091346741e-11,
       "rtol": 0.001,
       "atol": 1e-09,
       "passed": true
      }
     },
-    "max_abs_err": 2.9103830456733704e-11
+    "max_abs_err": 9.5367431640625e-07
    },
    "timing": {
-    "median_s": 0.03454937506467104,
-    "min_s": 0.03445004194509238,
-    "max_s": 0.03510462504345924,
-    "latency_s": 0.03473874996416271,
-    "scaling_ratio": null,
+    "median_s": 0.002430529716158552,
+    "min_s": 0.002419726291139211,
+    "max_s": 0.002443202288954386,
+    "latency_s": 0.0027072919765487313,
+    "marginal_s": null,
     "scaling_suspect": false,
-    "inner": 1,
-    "reps": 10
+    "inner": 7,
+    "reps": 10,
+    "input_copies": 5
    },
    "metrics": {
     "flops": 98304000.0,
     "bytes": 131074052.0,
-    "gbps": 3.7938183181215237,
-    "gflops": 2.8453191936464917,
-    "ideal_s": 0.001239490834947711,
+    "gbps": 53.92818327980055,
+    "gflops": 40.44550426454744,
+    "ideal_s": 0.0011724916703078762,
     "bound": "memory",
-    "pct_of_roofline": 3.587592634099973
+    "pct_of_roofline": 48.240170137108926
    },
    "status": "ok"
   },
@@ -4607,6 +4882,7 @@
    "config": "V32k",
    "backend": "tilelang",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   },
   {
@@ -4614,6 +4890,7 @@
    "config": "V32k",
    "backend": "mojo",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -4622,6 +4899,7 @@
    "config": "V32k",
    "backend": "numba_metal",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   },
   {
@@ -4629,6 +4907,7 @@
    "config": "V128k",
    "backend": "mlx_ops",
    "category": "training",
+   "compute_dtype": "fp32",
    "note": "mx.value_and_grad (fwd+bwd)",
    "correctness": {
     "passed": true,
@@ -4649,23 +4928,24 @@
     "max_abs_err": 9.5367431640625e-07
    },
    "timing": {
-    "median_s": 0.008875417057424784,
-    "min_s": 0.008695875061675906,
-    "max_s": 0.010087833041325212,
-    "latency_s": 0.009255874902009964,
-    "scaling_ratio": null,
+    "median_s": 0.00933237501885742,
+    "min_s": 0.00903656252194196,
+    "max_s": 0.009707791497930884,
+    "latency_s": 0.008858583052642643,
+    "marginal_s": null,
     "scaling_suspect": false,
-    "inner": 1,
-    "reps": 10
+    "inner": 2,
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 394002432.0,
     "bytes": 525338628.0,
-    "gbps": 59.190303351494315,
-    "gflops": 44.392554113318525,
-    "ideal_s": 0.004967820897533594,
+    "gbps": 56.29206144614602,
+    "gflops": 42.218881174820005,
+    "ideal_s": 0.004699291400718794,
     "bound": "memory",
-    "pct_of_roofline": 55.972816436583486
+    "pct_of_roofline": 50.354720971062484
    },
    "status": "ok"
   },
@@ -4674,6 +4954,7 @@
    "config": "V128k",
    "backend": "mlx_metal",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -4693,23 +4974,24 @@
     "max_abs_err": 2.1827872842550278e-11
    },
    "timing": {
-    "median_s": 0.008784125035163015,
-    "min_s": 0.008658853999804705,
-    "max_s": 0.009586875035893172,
-    "latency_s": 0.008968249894678593,
-    "scaling_ratio": null,
+    "median_s": 0.008291958482004702,
+    "min_s": 0.008272770966868848,
+    "max_s": 0.008348187548108399,
+    "latency_s": 0.008429166045971215,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 2,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 394002432.0,
     "bytes": 525338628.0,
-    "gbps": 59.805458813149826,
-    "gflops": 44.85391890743825,
-    "ideal_s": 0.004967820897533594,
+    "gbps": 63.3551927617698,
+    "gflops": 47.516208969819175,
+    "ideal_s": 0.004699291400718794,
     "bound": "memory",
-    "pct_of_roofline": 56.554533065584955
+    "pct_of_roofline": 56.67287663001746
    },
    "status": "ok"
   },
@@ -4718,6 +5000,7 @@
    "config": "V128k",
    "backend": "torch_mps",
    "category": "training",
+   "compute_dtype": "fp32",
    "note": "torch.func.vjp of F.cross_entropy (fwd+bwd)",
    "correctness": {
     "passed": true,
@@ -4738,23 +5021,24 @@
     "max_abs_err": 2.1827872842550278e-11
    },
    "timing": {
-    "median_s": 0.027227874961681664,
-    "min_s": 0.026167667005211115,
-    "max_s": 0.02876324998214841,
-    "latency_s": 0.030560666928067803,
-    "scaling_ratio": null,
+    "median_s": 0.024068208993412554,
+    "min_s": 0.02393641707021743,
+    "max_s": 0.024219874991104007,
+    "latency_s": 0.024239458027295768,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 1,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 394002432.0,
     "bytes": 525338628.0,
-    "gbps": 19.294147220057372,
-    "gflops": 14.470553892086237,
-    "ideal_s": 0.004967820897533594,
+    "gbps": 21.82707604640564,
+    "gflops": 16.370243091533652,
+    "ideal_s": 0.004699291400718794,
     "bound": "memory",
-    "pct_of_roofline": 18.24534931398395
+    "pct_of_roofline": 19.524890289946317
    },
    "status": "ok"
   },
@@ -4763,6 +5047,7 @@
    "config": "V128k",
    "backend": "torch_compile",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -4782,23 +5067,24 @@
     "max_abs_err": 2.9103830456733704e-11
    },
    "timing": {
-    "median_s": 0.012192208087071776,
-    "min_s": 0.01197075005620718,
-    "max_s": 0.012466000043787062,
-    "latency_s": 0.0121352500282228,
-    "scaling_ratio": null,
+    "median_s": 0.011618125019595027,
+    "min_s": 0.011559041915461421,
+    "max_s": 0.01188270899001509,
+    "latency_s": 0.011563290958292782,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 1,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 394002432.0,
     "bytes": 525338628.0,
-    "gbps": 43.0880628224392,
-    "gflops": 32.31592088866884,
-    "ideal_s": 0.004967820897533594,
+    "gbps": 45.21716086838182,
+    "gflops": 33.91273818585004,
+    "ideal_s": 0.004699291400718794,
     "bound": "memory",
-    "pct_of_roofline": 40.74586704931087
+    "pct_of_roofline": 40.44793280148914
    },
    "status": "ok"
   },
@@ -4807,6 +5093,7 @@
    "config": "V128k",
    "backend": "tinygrad",
    "category": "training",
+   "compute_dtype": "fp32",
    "note": "tinygrad autograd (fwd+bwd)",
    "correctness": {
     "passed": true,
@@ -4827,23 +5114,24 @@
     "max_abs_err": 9.5367431640625e-07
    },
    "timing": {
-    "median_s": 0.02270924998447299,
-    "min_s": 0.021551915910094976,
-    "max_s": 0.02442462497856468,
-    "latency_s": 0.024150124983862042,
-    "scaling_ratio": null,
+    "median_s": 0.019183458061888814,
+    "min_s": 0.01903462503105402,
+    "max_s": 0.0193094169953838,
+    "latency_s": 0.019138833042234182,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 1,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 394002432.0,
     "bytes": 525338628.0,
-    "gbps": 23.133244310542626,
-    "gflops": 17.349865463165514,
-    "ideal_s": 0.004967820897533594,
+    "gbps": 27.38498065912705,
+    "gflops": 20.538655268976374,
+    "ideal_s": 0.004699291400718794,
     "bound": "memory",
-    "pct_of_roofline": 21.875759441330054
+    "pct_of_roofline": 24.49658130227694
    },
    "status": "ok"
   },
@@ -4852,7 +5140,8 @@
    "config": "V128k",
    "backend": "triton_msl",
    "category": "training",
-   "note": "Liger-style: online max/sum-exp, then gradient pass (4096-wide blocks)",
+   "compute_dtype": "fp32",
+   "note": "Liger-style: online max/sum-exp, then gradient pass (256-wide blocks)",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -4863,7 +5152,7 @@
       "passed": true
      },
      "dlogits": {
-      "max_abs_err": 1.4551915228366852e-11,
+      "max_abs_err": 4.3655745685100555e-11,
       "rtol": 0.001,
       "atol": 1e-09,
       "passed": true
@@ -4872,23 +5161,24 @@
     "max_abs_err": 9.5367431640625e-07
    },
    "timing": {
-    "median_s": 0.18250137497670949,
-    "min_s": 0.18191491602919996,
-    "max_s": 0.18454312498215586,
-    "latency_s": 0.18364225002005696,
-    "scaling_ratio": null,
+    "median_s": 0.010061874985694885,
+    "min_s": 0.010037082945927978,
+    "max_s": 0.01009641692508012,
+    "latency_s": 0.01004120905417949,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 1,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 2
    },
    "metrics": {
     "flops": 394002432.0,
     "bytes": 525338628.0,
-    "gbps": 2.878546137348515,
-    "gflops": 2.1589011701982077,
-    "ideal_s": 0.004967820897533594,
+    "gbps": 52.21080849711228,
+    "gflops": 39.15795341923439,
+    "ideal_s": 0.004699291400718794,
     "bound": "memory",
-    "pct_of_roofline": 2.7220731340613615
+    "pct_of_roofline": 46.70393348555657
    },
    "status": "ok"
   },
@@ -4897,6 +5187,7 @@
    "config": "V128k",
    "backend": "tilelang",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   },
   {
@@ -4904,6 +5195,7 @@
    "config": "V128k",
    "backend": "mojo",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -4912,6 +5204,7 @@
    "config": "V128k",
    "backend": "numba_metal",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   },
   {
@@ -4919,6 +5212,7 @@
    "config": "16M",
    "backend": "mlx_ops",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -4944,23 +5238,24 @@
     "max_abs_err": 4.76837158203125e-07
    },
    "timing": {
-    "median_s": 0.005448152660392225,
-    "min_s": 0.005250180683409174,
-    "max_s": 0.0055838749976828694,
-    "latency_s": 0.005522624938748777,
-    "scaling_ratio": null,
+    "median_s": 0.004788791644386947,
+    "min_s": 0.004194555338472128,
+    "max_s": 0.004836222350907822,
+    "latency_s": 0.0050920420326292515,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 3,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 1
    },
    "metrics": {
     "flops": 251658240.0,
     "bytes": 469762048.0,
-    "gbps": 86.2240978332242,
-    "gflops": 46.19148098208441,
-    "ideal_s": 0.004442265606485307,
+    "gbps": 98.09615512310269,
+    "gflops": 52.55151167309073,
+    "ideal_s": 0.00420214435963854,
     "bound": "memory",
-    "pct_of_roofline": 81.53709859821547
+    "pct_of_roofline": 87.74957591992899
    },
    "status": "ok"
   },
@@ -4969,6 +5264,7 @@
    "config": "16M",
    "backend": "mlx_metal",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -4994,23 +5290,24 @@
     "max_abs_err": 4.76837158203125e-07
    },
    "timing": {
-    "median_s": 0.005042208319840332,
-    "min_s": 0.005030444318739076,
-    "max_s": 0.005132597327853243,
-    "latency_s": 0.005348250037059188,
-    "scaling_ratio": null,
+    "median_s": 0.004263944691047072,
+    "min_s": 0.004217958349424104,
+    "max_s": 0.0048664306523278356,
+    "latency_s": 0.005139542045071721,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 3,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 1
    },
    "metrics": {
     "flops": 251658240.0,
     "bytes": 469762048.0,
-    "gbps": 93.16593409113165,
-    "gflops": 49.91032183453481,
-    "ideal_s": 0.004442265606485307,
+    "gbps": 110.17076487562113,
+    "gflops": 59.02005261193989,
+    "ideal_s": 0.00420214435963854,
     "bound": "memory",
-    "pct_of_roofline": 88.10158812767929
+    "pct_of_roofline": 98.55063008818352
    },
    "status": "ok"
   },
@@ -5019,6 +5316,7 @@
    "config": "16M",
    "backend": "torch_mps",
    "category": "training",
+   "compute_dtype": "fp32",
    "note": "torch._fused_adamw_ (what AdamW(fused=True) calls)",
    "correctness": {
     "passed": true,
@@ -5045,23 +5343,24 @@
     "max_abs_err": 4.76837158203125e-07
    },
    "timing": {
-    "median_s": 0.006579500040970743,
-    "min_s": 0.006554770981892943,
-    "max_s": 0.006820729002356529,
-    "latency_s": 0.006686209002509713,
-    "scaling_ratio": null,
+    "median_s": 0.006647666508797556,
+    "min_s": 0.006617291481234133,
+    "max_s": 0.0066604375024326146,
+    "latency_s": 0.006799374939873815,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 2,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 1
    },
    "metrics": {
     "flops": 251658240.0,
     "bytes": 469762048.0,
-    "gbps": 71.39783343335782,
-    "gflops": 38.248839339298826,
-    "ideal_s": 0.004442265606485307,
+    "gbps": 70.66570613587707,
+    "gflops": 37.856628287077,
+    "ideal_s": 0.00420214435963854,
     "bound": "memory",
-    "pct_of_roofline": 67.5167653898197
+    "pct_of_roofline": 63.21232200919526
    },
    "status": "ok"
   },
@@ -5070,6 +5369,7 @@
    "config": "16M",
    "backend": "torch_compile",
    "category": "training",
+   "compute_dtype": "fp32",
    "note": "compiled reference formula (functional)",
    "correctness": {
     "passed": true,
@@ -5096,23 +5396,24 @@
     "max_abs_err": 4.76837158203125e-07
    },
    "timing": {
-    "median_s": 0.004844235993611316,
-    "min_s": 0.004803291677186887,
-    "max_s": 0.004983416680867474,
-    "latency_s": 0.004985500010661781,
-    "scaling_ratio": null,
+    "median_s": 0.005016264001217981,
+    "min_s": 0.004765930663173397,
+    "max_s": 0.00534590263850987,
+    "latency_s": 0.005449625081382692,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 3,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 1
    },
    "metrics": {
     "flops": 251658240.0,
     "bytes": 469762048.0,
-    "gbps": 96.97340274493901,
-    "gflops": 51.950037184788755,
-    "ideal_s": 0.004442265606485307,
+    "gbps": 93.6477920392425,
+    "gflops": 50.168460021022774,
+    "ideal_s": 0.00420214435963854,
     "bound": "memory",
-    "pct_of_roofline": 91.70208908781207
+    "pct_of_roofline": 83.77039881908593
    },
    "status": "ok"
   },
@@ -5121,6 +5422,7 @@
    "config": "16M",
    "backend": "tinygrad",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -5146,23 +5448,24 @@
     "max_abs_err": 4.76837158203125e-07
    },
    "timing": {
-    "median_s": 0.009438478969968855,
-    "min_s": 0.009081646043341607,
-    "max_s": 0.009942666511051357,
-    "latency_s": 0.008714540977962315,
-    "scaling_ratio": null,
+    "median_s": 0.008010312507394701,
+    "min_s": 0.00792268750956282,
+    "max_s": 0.008246791490819305,
+    "latency_s": 0.008039165986701846,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 2,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 1
    },
    "metrics": {
     "flops": 251658240.0,
     "bytes": 469762048.0,
-    "gbps": 49.7709482104774,
-    "gflops": 26.663007969898608,
-    "ideal_s": 0.004442265606485307,
+    "gbps": 58.644659314644755,
+    "gflops": 31.416781775702546,
+    "ideal_s": 0.00420214435963854,
     "bound": "memory",
-    "pct_of_roofline": 47.065481849560825
+    "pct_of_roofline": 52.459181283618335
    },
    "status": "ok"
   },
@@ -5171,6 +5474,7 @@
    "config": "16M",
    "backend": "triton_msl",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -5196,23 +5500,24 @@
     "max_abs_err": 4.76837158203125e-07
    },
    "timing": {
-    "median_s": 0.008721104473806918,
-    "min_s": 0.008245104516390711,
-    "max_s": 0.008890458499081433,
-    "latency_s": 0.008956833044067025,
-    "scaling_ratio": null,
+    "median_s": 0.004695010487921536,
+    "min_s": 0.0046777602401562035,
+    "max_s": 0.004826396005228162,
+    "latency_s": 0.00494479201734066,
+    "marginal_s": null,
     "scaling_suspect": false,
-    "inner": 2,
-    "reps": 10
+    "inner": 4,
+    "reps": 10,
+    "input_copies": 1
    },
    "metrics": {
     "flops": 251658240.0,
     "bytes": 469762048.0,
-    "gbps": 53.86497196666886,
-    "gflops": 28.85623498214403,
-    "ideal_s": 0.004442265606485307,
+    "gbps": 100.05559076140892,
+    "gflops": 53.60120933646906,
+    "ideal_s": 0.00420214435963854,
     "bound": "memory",
-    "pct_of_roofline": 50.93696125103497
+    "pct_of_roofline": 89.50234233659431
    },
    "status": "ok"
   },
@@ -5221,6 +5526,7 @@
    "config": "16M",
    "backend": "tilelang",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   },
   {
@@ -5228,6 +5534,7 @@
    "config": "16M",
    "backend": "mojo",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -5236,6 +5543,7 @@
    "config": "16M",
    "backend": "numba_metal",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   },
   {
@@ -5243,6 +5551,7 @@
    "config": "train",
    "backend": "mlx_ops",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -5262,23 +5571,24 @@
     "max_abs_err": 0.0
    },
    "timing": {
-    "median_s": 0.0026337668066844346,
-    "min_s": 0.002622658386826515,
-    "max_s": 0.0028594749979674815,
-    "latency_s": 0.002944875042885542,
-    "scaling_ratio": null,
+    "median_s": 0.002651347177258382,
+    "min_s": 0.002608999997998277,
+    "max_s": 0.002696118007103602,
+    "latency_s": 0.0031634169863536954,
+    "marginal_s": null,
     "scaling_suspect": false,
-    "inner": 5,
-    "reps": 10
+    "inner": 6,
+    "reps": 10,
+    "input_copies": 11
    },
    "metrics": {
     "flops": 8589934592.0,
     "bytes": 46137344.0,
-    "gbps": 17.517626800863525,
-    "gflops": 3261.463608015318,
-    "ideal_s": 0.002803554685669951,
+    "gbps": 17.401472125467997,
+    "gflops": 3239.8377193598603,
+    "ideal_s": 0.0026136804954148833,
     "bound": "compute",
-    "pct_of_roofline": 106.44657980177286
+    "pct_of_roofline": 98.57933799969389
    },
    "status": "ok"
   },
@@ -5287,6 +5597,7 @@
    "config": "train",
    "backend": "mlx_metal",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   },
   {
@@ -5294,6 +5605,7 @@
    "config": "train",
    "backend": "torch_mps",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -5313,23 +5625,24 @@
     "max_abs_err": 0.0
    },
    "timing": {
-    "median_s": 0.0026319334050640465,
-    "min_s": 0.0026033584028482435,
-    "max_s": 0.01200319998897612,
-    "latency_s": 0.002795750042423606,
-    "scaling_ratio": null,
+    "median_s": 0.002613680495414883,
+    "min_s": 0.0026026806638886533,
+    "max_s": 0.002619062492158264,
+    "latency_s": 0.002873291028663516,
+    "marginal_s": null,
     "scaling_suspect": false,
-    "inner": 5,
-    "reps": 10
+    "inner": 6,
+    "reps": 10,
+    "input_copies": 11
    },
    "metrics": {
     "flops": 8589934592.0,
     "bytes": 46137344.0,
-    "gbps": 17.5298295584638,
-    "gflops": 3263.7355396121693,
-    "ideal_s": 0.002803554685669951,
+    "gbps": 17.652250946868847,
+    "gflops": 3286.528176289763,
+    "ideal_s": 0.0026136804954148833,
     "bound": "compute",
-    "pct_of_roofline": 106.5207303602626
+    "pct_of_roofline": 100.00000000000001
    },
    "status": "ok"
   },
@@ -5338,6 +5651,7 @@
    "config": "train",
    "backend": "torch_compile",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -5357,23 +5671,24 @@
     "max_abs_err": 0.0
    },
    "timing": {
-    "median_s": 0.0026354915928095577,
-    "min_s": 0.0026267250068485737,
-    "max_s": 0.0028118833899497984,
-    "latency_s": 0.0028207910945639014,
-    "scaling_ratio": null,
+    "median_s": 0.0026254236581735313,
+    "min_s": 0.0026165694968464472,
+    "max_s": 0.0026344721554778516,
+    "latency_s": 0.0028833330143243074,
+    "marginal_s": null,
     "scaling_suspect": false,
-    "inner": 5,
-    "reps": 10
+    "inner": 6,
+    "reps": 10,
+    "input_copies": 11
    },
    "metrics": {
     "flops": 8589934592.0,
     "bytes": 46137344.0,
-    "gbps": 17.50616246543038,
-    "gflops": 3259.3291572001285,
-    "ideal_s": 0.002803554685669951,
+    "gbps": 17.57329483047969,
+    "gflops": 3271.8279829838557,
+    "ideal_s": 0.0026136804954148833,
     "bound": "compute",
-    "pct_of_roofline": 106.37691629595487
+    "pct_of_roofline": 99.55271360787472
    },
    "status": "ok"
   },
@@ -5382,6 +5697,7 @@
    "config": "train",
    "backend": "tinygrad",
    "category": "training",
+   "compute_dtype": "fp32",
    "correctness": {
     "passed": true,
     "outputs": {
@@ -5401,23 +5717,24 @@
     "max_abs_err": 0.0
    },
    "timing": {
-    "median_s": 0.003109486172130952,
-    "min_s": 0.003056124997480462,
-    "max_s": 0.0031215346728761992,
-    "latency_s": 0.0031120830681174994,
-    "scaling_ratio": null,
+    "median_s": 0.0034642708293783167,
+    "min_s": 0.0032501041617554924,
+    "max_s": 0.0036328471809004745,
+    "latency_s": 0.003276500036008656,
+    "marginal_s": null,
     "scaling_suspect": false,
     "inner": 6,
-    "reps": 10
+    "reps": 10,
+    "input_copies": 11
    },
    "metrics": {
     "flops": 8589934592.0,
     "bytes": 46137344.0,
-    "gbps": 14.837610282209992,
-    "gflops": 2762.4932598150963,
-    "ideal_s": 0.002803554685669951,
+    "gbps": 13.318053429523468,
+    "gflops": 2479.5794021512784,
+    "ideal_s": 0.0026136804954148833,
     "bound": "compute",
-    "pct_of_roofline": 90.16134919000639
+    "pct_of_roofline": 75.44677146053051
    },
    "status": "ok"
   },
@@ -5426,6 +5743,7 @@
    "config": "train",
    "backend": "triton_msl",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   },
   {
@@ -5433,6 +5751,7 @@
    "config": "train",
    "backend": "tilelang",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   },
   {
@@ -5440,6 +5759,7 @@
    "config": "train",
    "backend": "mojo",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unavailable",
    "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
   },
@@ -5448,6 +5768,7 @@
    "config": "train",
    "backend": "numba_metal",
    "category": "training",
+   "compute_dtype": "fp32",
    "status": "unsupported"
   }
  ]

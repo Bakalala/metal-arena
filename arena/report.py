@@ -42,7 +42,7 @@ def _cell(r):
     m = r.get("metrics", {})
     t = _fmt_time(r["timing"]["median_s"])
     flag = ""
-    if m.get("pct_of_roofline", 0) > 100:
+    if m.get("pct_of_roofline", 0) > 100.5:
         flag += " ⚠ceiling suspect"
     if r["timing"].get("scaling_suspect"):
         flag += " ⚠non-linear"
@@ -254,7 +254,72 @@ def write_reports(json_path, extra=()):
     md_path.write_text(md)
     png_path = json_path.with_suffix(".png")
     try:
-        chart(data, png_path)
+        heatmap(data, png_path)
+        chart(data, json_path.with_name(json_path.stem + "-bars.png"))
     except ImportError:
         png_path = None
     return md_path, png_path
+
+
+def heatmap(data, out_png):
+    """Compact grid: rows = (kernel, config), columns = backends, cell = % of roofline.
+
+    Single-hue sequential scale with the value printed in every cell, so colour
+    is never the only carrier of the number. This is the shareable image."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LinearSegmentedColormap
+
+    res = [r for r in data["results"] if r["backend"] != "numpy"]
+    backends = [b for b in _backends_in(res) if any(r["backend"] == b and r["status"] == "ok" for r in res)]
+    idx = _index(res)
+    cmap = LinearSegmentedColormap.from_list("blues", ["#eaf2fc", "#9cc3f0", "#257de0", "#0b3d7a"])
+    short = {"mlx_ops": "MLX\nops", "mlx_metal": "Ours\n(Metal)", "torch_mps": "PyTorch\neager", "torch_compile": "torch\n.compile",
+             "tinygrad": "tinygrad", "triton_msl": "Triton\n(Metal port)", "tilelang": "TileLang", "numba_metal": "numba-\nmetal"}
+    panels = []
+    for cat in ("inference", "training"):
+        rows = [(k, c) for k in KERNEL_ORDER if REGISTRY[k].category == cat
+                for c in REGISTRY[k].configs if c != "quick" and (k, c) in idx]
+        panels.append((cat, rows))
+    n_rows = sum(len(r) for _, r in panels)
+    fig, axes = plt.subplots(2, 1, figsize=(10, 0.36 * n_rows + 2.6), dpi=160,
+                             gridspec_kw={"height_ratios": [len(panels[0][1]), len(panels[1][1])], "hspace": 0.12})
+    text, text2 = "#191919", "#666666"
+    for ax, (cat, rows) in zip(axes, panels):
+        for i, (k, c) in enumerate(rows):
+            for j, b in enumerate(backends):
+                r = idx[(k, c)].get(b)
+                if r and r["status"] == "ok" and "pct_of_roofline" in r.get("metrics", {}):
+                    v = min(r["metrics"]["pct_of_roofline"], 100)
+                    col = cmap(v / 100)
+                    ax.add_patch(plt.Rectangle((j, i), 1, 1, facecolor=col, edgecolor="white", lw=2))
+                    ax.text(j + 0.5, i + 0.5, f"{r['metrics']['pct_of_roofline']:.0f}", ha="center", va="center",
+                            fontsize=8, color="white" if v >= 55 else text)
+                else:
+                    label = {"incorrect": "✗", "error": "err"}.get(r["status"], "") if r else ""
+                    ax.add_patch(plt.Rectangle((j, i), 1, 1, facecolor="#f4f4f4", edgecolor="white", lw=2))
+                    ax.text(j + 0.5, i + 0.5, label or "·", ha="center", va="center", fontsize=8, color=text2)
+        ax.set_xlim(0, len(backends))
+        ax.set_ylim(len(rows), 0)
+        ax.set_yticks([i + 0.5 for i in range(len(rows))])
+        ax.set_yticklabels([f"{k}  {c}" for k, c in rows], fontsize=8, color=text)
+        ax.set_xticks([j + 0.5 for j in range(len(backends))])
+        ax.set_xticklabels([short.get(b, b) for b in backends], fontsize=7.5, color=text)
+        ax.xaxis.tick_top()
+        ax.tick_params(length=0)
+        if cat == "training":
+            ax.set_xticklabels([])
+        for s in ax.spines.values():
+            s.set_visible(False)
+        ax.set_ylabel(cat.upper(), fontsize=8, color=text2, labelpad=8)
+    mi, c = data["machine"], data.get("ceilings", {})
+    fig.suptitle("Same kernel, different toolkits: % of the hardware limit on an Apple " + mi["chip"].replace("Apple ", "")
+                 + f" ({mi.get('gpu_cores')}-core GPU)", x=0.01, ha="left", fontsize=11, color=text, y=0.995)
+    fig.text(0.01, 0.005, f"100 = measured ceiling ({c.get('peak_bw_gbps', 0):.0f} GB/s, {c.get('peak_tflops_fp16', 0):.2f} TFLOP/s fp16, "
+             f"{c.get('peak_tflops_fp32', 0):.2f} TFLOP/s fp32). Per-call time incl. dispatch; correctness-checked; "
+             "· = not implemented. github: metal-arena", fontsize=6.5, color=text2)
+    fig.subplots_adjust(left=0.2, right=0.99, top=0.9, bottom=0.03)
+    fig.savefig(out_png, facecolor="white")
+    plt.close(fig)
