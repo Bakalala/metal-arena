@@ -1,0 +1,253 @@
+"""Results JSON -> markdown tables + a % of roofline bar chart."""
+
+from __future__ import annotations
+
+import json
+from collections import OrderedDict
+from pathlib import Path
+
+from arena.kernels import KERNEL_ORDER, REGISTRY
+
+# Fixed backend -> colour slot (never re-assigned by rank or by which backends ran).
+BACKEND_ORDER = ["mlx_ops", "mlx_metal", "torch_mps", "torch_compile", "tinygrad",
+                 "triton_msl", "tilelang", "mojo", "numba_metal", "numpy"]
+PALETTE = {  # categorical slots from the dataviz reference palette (light mode)
+    "mlx_ops": "#257de0", "mlx_metal": "#f47230", "torch_mps": "#00b894", "torch_compile": "#f2a600",
+    "tinygrad": "#ee7fac", "triton_msl": "#008a17", "tilelang": "#6a4ce2", "mojo": "#ec4647",
+    "numba_metal": "#666666", "numpy": "#999999",
+}
+STATUS_SHORT = {"incorrect": "✗ wrong", "error": "error", "unsupported": "–", "unavailable": "n/a"}
+
+
+def load(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+def _fmt_time(s):
+    us = s * 1e6
+    if us >= 1000:
+        return f"{us / 1000:.2f} ms"
+    return f"{us:.1f} µs"
+
+
+def _cell(r):
+    if r is None:
+        return ""
+    st = r["status"]
+    if st != "ok":
+        return STATUS_SHORT.get(st, st)
+    if "timing" not in r:
+        return "✓ correct"
+    m = r.get("metrics", {})
+    t = _fmt_time(r["timing"]["median_s"])
+    if "pct_of_roofline" in m:
+        return f"**{m['pct_of_roofline']:.0f}%** · {t}"
+    return t
+
+
+def _backends_in(results):
+    present = {r["backend"] for r in results}
+    order = [b for b in BACKEND_ORDER if b in present] + sorted(present - set(BACKEND_ORDER))
+    return order
+
+
+def _index(results):
+    idx = OrderedDict()
+    for r in results:
+        idx.setdefault((r["kernel"], r["config"]), {})[r["backend"]] = r
+    return idx
+
+
+def markdown(data, include_numpy=False) -> str:
+    res = data["results"]
+    if not include_numpy:
+        res = [r for r in res if r["backend"] != "numpy"]
+    backends = _backends_in(res)
+    labels = data.get("backends", {})
+    idx = _index(res)
+    mi = data["machine"]
+    c = data.get("ceilings", {})
+    lines = []
+    lines.append(f"### Results: {mi['chip']} ({mi.get('gpu_cores')}-core GPU, {mi.get('memory_gb')} GB), {mi['os']}")
+    lines.append("")
+    pk = mi.get("packages", {})
+    lines.append("Packages: " + ", ".join(f"{k} {v}" for k, v in pk.items()) + f". Run: {data.get('timestamp', '')}.")
+    lines.append("")
+    if c:
+        pub = mi.get("published_bw_gbps")
+        lines.append(f"Measured ceilings: **{c['peak_bw_gbps']:.0f} GB/s** DRAM bandwidth"
+                     + (f" (Apple's published figure: {pub:g} GB/s)" if pub else "")
+                     + f", **{c['peak_tflops_fp16']:.2f} TFLOP/s** fp16 matmul, **{c['peak_tflops_fp32']:.2f} TFLOP/s** fp32 matmul.")
+        lines.append("")
+    lines.append("Cell = **% of roofline** · median time per call (higher % is better; 100% = at the measured hardware limit). "
+                 "`✗ wrong` = failed correctness (no time shown), `–` = not implemented, `n/a` = backend unavailable.")
+    lines.append("")
+    for cat in ("inference", "training"):
+        lines.append(f"#### {cat.capitalize()} kernels")
+        lines.append("")
+        hdr = ["kernel", "config", "bound"] + [f"{b}" for b in backends]
+        lines.append("| " + " | ".join(hdr) + " |")
+        lines.append("|" + "---|" * len(hdr))
+        for k in KERNEL_ORDER:
+            spec = REGISTRY[k]
+            if spec.category != cat:
+                continue
+            for cfg in spec.configs:
+                row = idx.get((k, cfg))
+                if not row:
+                    continue
+                bound = next((r["metrics"].get("bound", "") for r in row.values() if r.get("metrics")), "")
+                cells = [_cell(row.get(b)) for b in backends]
+                lines.append("| " + " | ".join([k, cfg, bound] + cells) + " |")
+        lines.append("")
+    notes = []
+    for r in res:
+        if r.get("note") and r["status"] == "ok":
+            notes.append((r["backend"], r["kernel"], r["note"]))
+    if notes:
+        lines.append("Notes:")
+        for b, k, n in sorted(set(notes)):
+            lines.append(f"- `{b}` / `{k}`: {n}")
+        lines.append("")
+    unavailable = {}
+    for r in data["results"]:
+        if r["status"] == "unavailable":
+            unavailable[r["backend"]] = r.get("message", "")
+    if unavailable:
+        lines.append("Unavailable backends:")
+        for b, msg in unavailable.items():
+            lines.append(f"- `{b}`: {msg}")
+        lines.append("")
+    errors = [r for r in res if r["status"] in ("error", "incorrect")]
+    if errors:
+        lines.append("Failures:")
+        for r in errors:
+            if r["status"] == "incorrect":
+                outs = r["correctness"].get("outputs", {})
+                detail = "; ".join(f"{o}: max abs err {v['max_abs_err']:.3g} (atol {v['atol']:g}, rtol {v['rtol']:g})"
+                                   for o, v in outs.items() if not v["passed"]) or r["correctness"].get("error", "")
+                lines.append(f"- `{r['backend']}` / `{r['kernel']}` / `{r['config']}`: incorrect ({detail})")
+            else:
+                lines.append(f"- `{r['backend']}` / `{r['kernel']}` / `{r['config']}`: {r.get('message', '')[:300]}")
+        lines.append("")
+    if labels:
+        lines.append("Backends: " + "; ".join(f"`{b}` = {labels[b]}" for b in backends if b in labels) + ".")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def chart(data, out_png, configs=None):
+    """Grouped horizontal bars: % of roofline per (kernel, config), one bar per backend."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    res = [r for r in data["results"] if r["backend"] != "numpy"]
+    backends = [b for b in _backends_in(res)
+                if any(r["backend"] == b and r["status"] == "ok" for r in res)]
+    idx = _index(res)
+    groups = []
+    for cat in ("inference", "training"):
+        for k in KERNEL_ORDER:
+            spec = REGISTRY[k]
+            if spec.category != cat:
+                continue
+            for cfg in spec.configs:
+                if cfg == "quick" or (k, cfg) not in idx:
+                    continue
+                if configs and (k, cfg) not in configs:
+                    continue
+                groups.append((cat, k, cfg))
+
+    nb = len(backends)
+    bar_h = 0.8 / max(nb, 1)
+    fig_h = 1.0 + 0.24 * nb * len(groups) * 0.55 + 0.3 * len(groups)
+    fig, ax = plt.subplots(figsize=(10, max(6, fig_h)), dpi=150)
+    text, text2, grid = "#191919", "#666666", "#e6e6e6"
+    y = 0.0
+    yticks, ylabels = [], []
+    prev_cat = None
+    for cat, k, cfg in groups:
+        if prev_cat is not None and cat != prev_cat:
+            ax.axhline(y - 0.25, color="#bbbbbb", lw=1)
+            y += 0.5
+        prev_cat = cat
+        row = idx[(k, cfg)]
+        for j, b in enumerate(backends):
+            r = row.get(b)
+            yy = y + j * bar_h
+            if r and r["status"] == "ok" and "pct_of_roofline" in r.get("metrics", {}):
+                v = r["metrics"]["pct_of_roofline"]
+                ax.barh(yy, v, height=bar_h * 0.85, color=PALETTE.get(b, "#888888"), edgecolor="white", lw=0.5)
+            elif r and r["status"] in ("incorrect", "error"):
+                ax.text(0.5, yy, "✗", va="center", ha="left", fontsize=6, color=text2)
+        yticks.append(y + (nb - 1) * bar_h / 2)
+        ylabels.append(f"{k}\n{cfg}" + ("  (train)" if cat == "training" else ""))
+        y += 1.0
+    ax.set_yticks(yticks)
+    ax.set_yticklabels(ylabels, fontsize=7, color=text)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("% of measured roofline (higher is better)", color=text2, fontsize=8)
+    ax.xaxis.grid(True, color=grid, lw=0.8)
+    ax.set_axisbelow(True)
+    for s in ("top", "right", "left"):
+        ax.spines[s].set_visible(False)
+    ax.spines["bottom"].set_color("#bbbbbb")
+    ax.tick_params(axis="x", colors=text2, labelsize=7)
+    ax.tick_params(axis="y", length=0)
+    mi = data["machine"]
+    c = data.get("ceilings", {})
+    ax.set_title(f"Kernel languages on Apple Silicon: % of hardware roofline\n"
+                 f"{mi['chip']} {mi.get('gpu_cores')}-core GPU · measured {c.get('peak_bw_gbps', 0):.0f} GB/s, "
+                 f"{c.get('peak_tflops_fp16', 0):.1f} TFLOP/s fp16 · per-call time incl. dispatch",
+                 loc="left", fontsize=10, color=text)
+    labels = data.get("backends", {})
+    handles = [plt.Rectangle((0, 0), 1, 1, color=PALETTE.get(b, "#888")) for b in backends]
+    ax.legend(handles, [f"{b}" + (f" ({labels[b]})" if b in labels else "") for b in backends],
+              loc="lower right", fontsize=6.5, frameon=False, labelcolor=text)
+    fig.tight_layout()
+    fig.savefig(out_png, facecolor="white")
+    plt.close(fig)
+
+
+def merge(paths):
+    """Merge several result files from the same machine (e.g. a backend run from
+    its own venv). Machine info and ceilings come from the first file; later
+    files replace earlier results for the same (kernel, config, backend)."""
+    datas = [load(p) for p in paths]
+    base = datas[0]
+    chips = {d["machine"]["chip"] for d in datas}
+    if len(chips) > 1:
+        raise ValueError(f"refusing to merge results from different chips: {chips}")
+    merged = {}
+    for d in datas:
+        for r in d["results"]:
+            merged[(r["kernel"], r["config"], r["backend"])] = r
+        base.setdefault("backends", {}).update(d.get("backends", {}))
+        for k, v in d["machine"].get("packages", {}).items():
+            base["machine"].setdefault("packages", {}).setdefault(k, v)
+    base["results"] = list(merged.values())
+    base["merged_from"] = [str(p) for p in paths]
+    return base
+
+
+def write_reports(json_path, extra=()):
+    json_path = Path(json_path)
+    if extra:
+        data = merge([json_path, *extra])
+        with open(json_path, "w") as f:
+            json.dump(data, f, indent=1)
+    else:
+        data = load(json_path)
+    md = markdown(data)
+    md_path = json_path.with_suffix(".md")
+    md_path.write_text(md)
+    png_path = json_path.with_suffix(".png")
+    try:
+        chart(data, png_path)
+    except ImportError:
+        png_path = None
+    return md_path, png_path

@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "metal-arena"
+version = "0.1.0"
+description = "Benchmark every way to write GPU kernels on Apple Silicon, for inference and training, against the hardware roofline"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "The metal-arena authors" }]
+requires-python = ">=3.10"
+dependencies = ["numpy"]
+
+[project.optional-dependencies]
+mlx = ["mlx"]
+torch = ["torch"]
+tinygrad = ["tinygrad"]
+plot = ["matplotlib"]
+test = ["pytest"]
+all = ["mlx", "torch", "tinygrad", "matplotlib", "pytest"]
+
+[project.scripts]
+arena = "arena.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["arena*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

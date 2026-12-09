@@ -166,9 +166,11 @@ def measure_ceilings() -> dict:
 
     t_kernel = _time_mlx(k_copy)
     t_op = _time_mlx(lambda: x + 1.0)
+    t_read = _time_mlx(lambda: x.sum())
     res["bw_copy_kernel_gbps"] = nbytes / t_kernel / 1e9
     res["bw_mlx_elementwise_gbps"] = nbytes / t_op / 1e9
-    res["peak_bw_gbps"] = max(res["bw_copy_kernel_gbps"], res["bw_mlx_elementwise_gbps"])
+    res["bw_read_only_gbps"] = x.nbytes / t_read / 1e9
+    res["peak_bw_gbps"] = max(res["bw_copy_kernel_gbps"], res["bw_mlx_elementwise_gbps"], res["bw_read_only_gbps"])
     del x
 
     # Compute: large square matmuls.
@@ -180,7 +182,7 @@ def measure_ceilings() -> dict:
         t = _time_mlx(lambda: a @ b)
         res[key] = 2 * n**3 / t / 1e12
     res["method"] = (
-        "bandwidth = 2*512MiB / time of a float4 copy (best of Metal kernel and MLX x+1); "
+        "bandwidth = best of: float4 Metal copy kernel, MLX x+1 (both 2*512MiB moved), MLX sum (512MiB read); "
         "compute = 2*4096^3 / time of an MLX 4096^3 matmul; median of 10"
     )
     return res
