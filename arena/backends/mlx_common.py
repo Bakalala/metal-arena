@@ -28,7 +28,7 @@ def to_mx(inputs):
 
 class MLXMixin:
     """run() returns a dict of lazy arrays after mx.async_eval; sync() waits.
-    run.many(n) queues n calls into a single evaluation (used for timing)."""
+    run.fn / run.submit let the harness queue many calls into one evaluation."""
 
     def sync(self):
         import mlx.core as mx
@@ -52,13 +52,12 @@ class MLXMixin:
             mx.async_eval(*out.values())
             return out
 
-        def many(n):
-            # Queue n independent calls into one graph evaluation. This is how
+        def submit(outs):
+            # Evaluate many calls' outputs in one graph evaluation. This is how
             # MLX is used in practice (one eval per step/token), and it avoids
             # charging every op the fixed per-eval cost.
-            outs = [fn() for _ in range(n)]
             mx.async_eval(*[v for o in outs for v in o.values()])
-            return outs
 
-        run.many = many
+        run.fn = fn
+        run.submit = submit
         return run

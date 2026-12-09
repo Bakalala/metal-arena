@@ -135,6 +135,38 @@ _COPY_SRC = """
 """
 
 
+UNCACHEABLE_BYTES = 256 * 2**20
+
+
+def refine_ceilings(results: list, ceilings: dict) -> dict:
+    """Ceiling = best measured on this machine: the probes above, or any correct
+    benchmarked kernel if it did better (bandwidth only from kernels moving at
+    least 256 MiB, which can't be served from cache). Returns a new dict."""
+    c = dict(ceilings)
+    if not c:
+        return c
+    best_bw, src_bw = c["peak_bw_gbps"], "probe"
+    best_fl = {"fp16": (c["peak_tflops_fp16"], "probe"), "fp32": (c["peak_tflops_fp32"], "probe")}
+    for r in results:
+        if r.get("status") != "ok" or "metrics" not in r:
+            continue
+        m = r["metrics"]
+        tag = f"{r['kernel']}/{r['config']}/{r['backend']}"
+        if m.get("bound") == "memory" and m["bytes"] >= UNCACHEABLE_BYTES and m["gbps"] > best_bw:
+            best_bw, src_bw = m["gbps"], tag
+        if m.get("bound") == "compute":
+            dt = r.get("compute_dtype", "fp32")
+            if m["gflops"] / 1e3 > best_fl[dt][0]:
+                best_fl[dt] = (m["gflops"] / 1e3, tag)
+    c["probe_peak_bw_gbps"] = ceilings["peak_bw_gbps"]
+    c["probe_peak_tflops_fp16"] = ceilings["peak_tflops_fp16"]
+    c["probe_peak_tflops_fp32"] = ceilings["peak_tflops_fp32"]
+    c["peak_bw_gbps"], c["peak_bw_source"] = best_bw, src_bw
+    for dt in ("fp16", "fp32"):
+        c[f"peak_tflops_{dt}"], c[f"peak_tflops_{dt}_source"] = best_fl[dt]
+    return c
+
+
 def measure_ceilings() -> dict:
     """Measure peak DRAM bandwidth (large copy) and matmul throughput in MLX.
 
@@ -186,6 +218,23 @@ def measure_ceilings() -> dict:
         tr = _time_mlx(lambda: rk(inputs=[x], grid=(nt, 1, 1), threadgroup=(tpb, 1, 1),
                                   output_shapes=[(nt,)], output_dtypes=[mx.float32])[0])
         best_read = max(best_read, x.nbytes / tr / 1e9)
+    # Contiguous-chunk read: each thread reads K consecutive float4s (64 B for
+    # K=4), the fastest pattern we found on an M4 (~110 GB/s).
+    for k, tpb in [(2, 1024), (4, 1024), (4, 256)]:
+        nt = n4 // k
+        src = f"""
+        uint gid = thread_position_in_grid.x;
+        const device float4* a = (const device float4*)inp + gid * {k};
+        float4 acc = 0;
+        #pragma unroll
+        for (uint u = 0; u < {k}; u++) acc += a[u];
+        float s = simd_sum(acc.x + acc.y + acc.z + acc.w);
+        if (thread_index_in_simdgroup == 0) out[gid / 32] = s;"""
+        rk = mx.fast.metal_kernel(name=f"arena_readc_{k}_{tpb}", input_names=["inp"],
+                                  output_names=["out"], source=src)
+        tr = _time_mlx(lambda: rk(inputs=[x], grid=(nt, 1, 1), threadgroup=(tpb, 1, 1),
+                                  output_shapes=[(nt // 32,)], output_dtypes=[mx.float32])[0])
+        best_read = max(best_read, x.nbytes / tr / 1e9)
     res["bw_read_kernel_gbps"] = best_read
     res["bw_copy_kernel_gbps"] = nbytes / t_kernel / 1e9
     res["bw_mlx_elementwise_gbps"] = nbytes / t_op / 1e9
@@ -203,7 +252,7 @@ def measure_ceilings() -> dict:
         t = _time_mlx(lambda: a @ b)
         res[key] = 2 * n**3 / t / 1e12
     res["method"] = (
-        "bandwidth = best of: float4 Metal copy kernel, MLX x+1 (both 2*512MiB moved), MLX sum and an unrolled float4 Metal read kernel (512MiB read, 3 launch shapes); "
+        "bandwidth = best of: float4 Metal copy kernel, MLX x+1 (both 2*512MiB moved), MLX sum and float4 Metal read kernels (grid-stride and contiguous-chunk, 6 launch shapes; 512MiB read); "
         "compute = 2*4096^3 / time of an MLX 4096^3 matmul; median of 10"
     )
     return res

@@ -82,6 +82,18 @@ def cmd_run(args):
                     line += f" max_abs_err={r['correctness'].get('max_abs_err')}"
                 print(line, flush=True)
                 gc.collect()
+    if ceilings:
+        from arena.harness import roofline
+
+        refined = hardware.refine_ceilings(results, ceilings)
+        if refined != ceilings:
+            print("# refined ceilings: " + json.dumps({k: (round(v, 2) if isinstance(v, float) else v)
+                                                      for k, v in refined.items() if "source" in k or "peak" in k}))
+            ceilings = refined
+            for r in results:
+                if r.get("status") == "ok" and "timing" in r:
+                    r["metrics"] = roofline(REGISTRY[r["kernel"]], REGISTRY[r["kernel"]].configs[r["config"]],
+                                            r["timing"]["median_s"], ceilings)
     data = {
         "timestamp": _dt.datetime.now().isoformat(timespec="seconds"),
         "machine": info,

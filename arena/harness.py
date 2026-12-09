@@ -14,7 +14,9 @@ from arena.kernels import KernelSpec
 WARMUP = 5
 REPS = 10
 TARGET_REP_S = 0.02  # each timed repetition runs enough calls to take ~20 ms
-MAX_INNER = 2000
+MAX_INNER = 4000
+ROTATE_BYTES = 256 * 2**20  # rotate over input copies until ~this many input bytes
+MAX_COPIES = 16
 
 
 def check(spec: KernelSpec, got: Dict[str, np.ndarray], ref: Dict[str, np.ndarray]) -> dict:
@@ -38,68 +40,76 @@ def check(spec: KernelSpec, got: Dict[str, np.ndarray], ref: Dict[str, np.ndarra
     return {"passed": ok, "outputs": per, "max_abs_err": max(v["max_abs_err"] for v in per.values())}
 
 
-def time_run(run, sync, warmup=WARMUP, reps=REPS) -> dict:
-    """Median per-call wall time. Each repetition queues `inner` calls back to
-    back (for MLX: into one graph evaluation via run.many) and synchronizes
-    once, so per-call dispatch overhead is included. Also records the latency
-    of a single isolated call (launch + sync)."""
-    for _ in range(warmup):
-        run()
-    sync()
+def _queue(runs):
+    """Return queue(n): issue n calls round-robin over `runs` without syncing.
+
+    MLX runs expose .fn (builds lazy outputs) and .submit (one async_eval over a
+    list of outputs), so n calls share one graph evaluation. Everything else is
+    called n times back to back."""
+    if all(hasattr(r, "fn") and hasattr(r, "submit") for r in runs):
+        def queue(n):
+            outs = [runs[i % len(runs)].fn() for i in range(n)]
+            runs[0].submit(outs)
+            return outs
+    else:
+        def queue(n):
+            out = None
+            for i in range(n):
+                out = runs[i % len(runs)]()
+            return out
+    return queue
+
+
+def _timed(queue, sync, n):
     t0 = time.perf_counter()
-    run()
+    out = queue(n)
     sync()
-    single = time.perf_counter() - t0
-    inner = int(max(1, min(MAX_INNER, TARGET_REP_S / max(single, 1e-7))))
-    many = getattr(run, "many", None)
-    times = []
-    for _ in range(reps):
-        t0 = time.perf_counter()
-        if many is not None:
-            out = many(inner)
-        else:
-            for _ in range(inner):
-                out = run()
-        sync()
-        times.append((time.perf_counter() - t0) / inner)
-        del out
-    times.sort()
-    # Linear-scaling sanity check: per-call time with inner/4 queued calls
-    # should not be much larger than with inner calls. A large ratio would mean
-    # repeated identical calls are being deduplicated or cached.
-    scaling = None
+    dt = time.perf_counter() - t0
+    del out
+    return dt
+
+
+def time_run(runs, sync, warmup=WARMUP, reps=REPS) -> dict:
+    """Median per-call wall time.
+
+    Each repetition queues `inner` calls back to back (MLX: into one graph
+    evaluation), round-robin over `runs` (independent copies of the inputs, so
+    small working sets can't sit in the system-level cache), and synchronizes
+    once. Per-call dispatch overhead is therefore included. Also records:
+      latency_s   one isolated call, launch + wait
+      marginal_s  extra time per extra queued call, from inner vs inner/4 calls;
+                  should be close to median_s (if repeated calls were being
+                  deduplicated or cached it would be near 0)
+    """
+    if callable(runs):
+        runs = [runs]
+    queue = _queue(runs)
+    queue(warmup * len(runs))
+    sync()
+    # Size the inner loop in two steps: from one synchronized call, then from a
+    # queued batch (so the fixed sync cost doesn't make us under-size it).
+    single = _timed(queue, sync, 1)
+    n0 = int(max(1, min(MAX_INNER, TARGET_REP_S / 4 / max(single, 1e-7))))
+    per = _timed(queue, sync, n0) / n0
+    inner = int(max(1, min(MAX_INNER, TARGET_REP_S / max(per, 1e-7))))
+    times = sorted(_timed(queue, sync, inner) / inner for _ in range(reps))
+    med = times[len(times) // 2]
+    marginal = None
     if inner >= 8:
         small = inner // 4
-        st = []
-        for _ in range(3):
-            t0 = time.perf_counter()
-            if many is not None:
-                out = many(small)
-            else:
-                for _ in range(small):
-                    out = run()
-            sync()
-            st.append((time.perf_counter() - t0) / small)
-            del out
-        scaling = sorted(st)[1] / times[len(times) // 2]
-    # Latency of one isolated call: launch + wait, nothing else queued.
-    lat = []
-    for _ in range(min(20, max(3, inner))):
-        t0 = time.perf_counter()
-        out = run()
-        sync()
-        lat.append(time.perf_counter() - t0)
-        del out
-    lat.sort()
+        t_small = sorted(_timed(queue, sync, small) for _ in range(3))[1]
+        marginal = (med * inner - t_small) / (inner - small)
+    lat = sorted(_timed(_queue(runs[:1]), sync, 1) for _ in range(min(20, max(3, inner))))
     return {
-        "median_s": times[len(times) // 2],
+        "median_s": med,
         "min_s": times[0],
         "max_s": times[-1],
         "latency_s": lat[len(lat) // 2],
-        "scaling_ratio": scaling,  # per-call(inner/4) / per-call(inner); ~1 expected
-        "scaling_suspect": bool(scaling is not None and scaling > 2.0),
+        "marginal_s": marginal,
+        "scaling_suspect": bool(marginal is not None and marginal < 0.5 * med),
         "inner": inner,
         "reps": reps,
+        "input_copies": len(runs),
     }
 
 
@@ -129,7 +139,7 @@ def bench_one(spec: KernelSpec, cfg_name: str, backend, ceilings=None, timing=Tr
               seed: int = 0, warmup=WARMUP, reps=REPS) -> dict:
     """Run one (kernel, config, backend). Never raises; returns a status dict."""
     res = {"kernel": spec.name, "config": cfg_name, "backend": backend.name,
-           "category": spec.category}
+           "category": spec.category, "compute_dtype": spec.compute_dtype}
     ok, reason = backend.available()
     if not ok:
         return {**res, "status": "unavailable", "message": reason}
@@ -153,7 +163,12 @@ def bench_one(spec: KernelSpec, cfg_name: str, backend, ceilings=None, timing=Tr
         if not chk["passed"]:
             return {**res, "status": "incorrect"}
         if timing:
-            t = time_run(run, backend.sync, warmup=warmup, reps=reps)
+            in_bytes = sum(v.nbytes for v in inputs.values())
+            copies = 1 if in_bytes >= ROTATE_BYTES else min(MAX_COPIES, -(-ROTATE_BYTES // max(in_bytes, 1)))
+            runs = [run] + [backend.prepare(spec, cfg, inputs) for _ in range(copies - 1)]
+            backend.sync()
+            t = time_run(runs, backend.sync, warmup=warmup, reps=reps)
+            runs = None
             res["timing"] = t
             res["metrics"] = roofline(spec, cfg, t["median_s"], ceilings)
         return {**res, "status": "ok"}

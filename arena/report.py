@@ -87,8 +87,8 @@ def markdown(data, include_numpy=False) -> str:
         lines.append("")
     lines.append("Cell = **% of roofline** · median time per call (higher % is better; 100% = at the measured hardware limit). "
                  "`✗ wrong` = failed correctness (no time shown), `–` = not implemented, `n/a` = backend unavailable, "
-                 "`⚠ceiling suspect` = above 100% of the measured ceiling, `⚠non-linear` = time did not scale linearly "
-                 "with the number of queued calls.")
+                 "`⚠ceiling suspect` = above 100% of the measured ceiling, `⚠non-linear` = extra queued calls cost less "
+                 "than half the average call (possible deduplication or caching).")
     lines.append("")
     for cat in ("inference", "training"):
         lines.append(f"#### {cat.capitalize()} kernels")

@@ -12,6 +12,10 @@ Install (wheel has no dependencies; does not touch numpy/mlx/torch):
     gh release download 20261122 -R mocusez/triton-metal -p '*.whl'
     uv pip install --python .venv/bin/python triton-3.9.0+gitfaeadbc2-*.whl
 
+Launch parameters (num_warps, block sizes) were picked by a small sweep on
+the main config of each kernel on an M4; num_warps matters a lot on this port
+(up to 10x on loop-heavy kernels).
+
 Kernels are plain Triton source (the same code would run on the CUDA/ROCm
 backends). Outputs are allocated once in `prepare`, so `run()` is just the
 kernel launch (Triton's Python launcher overhead included).
@@ -171,9 +175,9 @@ class TritonMSL(TorchBase):
     notes = {
         "softmax": "one program per row, whole row in one block",
         "rmsnorm": "one program per row, whole row in one block",
-        "gemv": "BN=16 rows x BK=128 tile per program, fp32 accumulate",
-        "rmsnorm_bwd": "Liger-style: 32 rows per program, dw partials in registers",
-        "cross_entropy": "Liger-style: online max/sum-exp, then gradient pass (4096-wide blocks)",
+        "gemv": "BN=32 rows x BK=128 tile per program, fp32 accumulate",
+        "rmsnorm_bwd": "Liger-style row kernel + dw partials (1 row/program was fastest here)",
+        "cross_entropy": "Liger-style: online max/sum-exp, then gradient pass (256-wide blocks)",
     }
 
     def available(self):
@@ -213,7 +217,7 @@ class TritonMSL(TorchBase):
             fn, B = K["softmax"], K["next_pow2"](C)
 
             def run():
-                fn[(R,)](x, out, C, BLOCK=B)
+                fn[(R,)](x, out, C, BLOCK=B, num_warps=16)
                 return {"out": out}
         elif k == "rmsnorm":
             T, D = cfg["T"], cfg["D"]
@@ -222,17 +226,17 @@ class TritonMSL(TorchBase):
             fn, B = K["rmsnorm"], K["next_pow2"](D)
 
             def run():
-                fn[(T,)](x, w, out, D, EPS, BLOCK=B)
+                fn[(T,)](x, w, out, D, EPS, BLOCK=B, num_warps=4)
                 return {"out": out}
         elif k == "gemv":
             N, Kd = cfg["N"], cfg["K"]
             W, x = t["W"], t["x"]
             out = torch.empty(N, dtype=torch.float16, device="mps")
-            fn, BN, BK = K["gemv"], 16, 128
+            fn, BN, BK = K["gemv"], 32, 128
             grid = (K["cdiv"](N, BN),)
 
             def run():
-                fn[grid](W, x, out, N, Kd, BN=BN, BK=BK)
+                fn[grid](W, x, out, N, Kd, BN=BN, BK=BK, num_warps=2)
                 return {"out": out}
         elif k == "silu_mul":
             g, u = t["g"], t["u"]
@@ -241,7 +245,7 @@ class TritonMSL(TorchBase):
             fn, grid = K["silu_mul"], (K["cdiv"](n, 1024),)
 
             def run():
-                fn[grid](g, u, out, n, BLOCK=1024)
+                fn[grid](g, u, out, n, BLOCK=1024, num_warps=16)
                 return {"out": out}
         elif k == "softmax_bwd":
             R, C = cfg["R"], cfg["C"]
@@ -250,11 +254,11 @@ class TritonMSL(TorchBase):
             fn, B = K["softmax_bwd"], K["next_pow2"](C)
 
             def run():
-                fn[(R,)](y, dy, dx, C, BLOCK=B)
+                fn[(R,)](y, dy, dx, C, BLOCK=B, num_warps=32)
                 return {"dx": dx}
         elif k == "rmsnorm_bwd":
             T, D = cfg["T"], cfg["D"]
-            RPP = 32
+            RPP = 1
             nb = K["cdiv"](T, RPP)
             x, w, dy = t["x"], t["w"], t["dy"]
             dx = torch.empty_like(x)
@@ -262,7 +266,7 @@ class TritonMSL(TorchBase):
             fn, B = K["rmsnorm_bwd"], K["next_pow2"](D)
 
             def run():
-                fn[(nb,)](x, w, dy, dx, part, T, D, EPS, RPP=RPP, BLOCK=B)
+                fn[(nb,)](x, w, dy, dx, part, T, D, EPS, RPP=RPP, BLOCK=B, num_warps=32)
                 return {"dx": dx, "dw": part.sum(0)}
         elif k == "cross_entropy":
             T, V = cfg["T"], cfg["V"]
@@ -272,17 +276,17 @@ class TritonMSL(TorchBase):
             fn = K["cross_entropy"]
 
             def run():
-                fn[(T,)](logits, tg, rows, grad, T, V, BLOCK=4096)
+                fn[(T,)](logits, tg, rows, grad, T, V, BLOCK=256, num_warps=8)
                 return {"loss": rows.mean(), "dlogits": grad}
         elif k == "adamw_step":
             N = cfg["N"]
             h = [float(v) for v in adamw_scalars()]
             p, g, m, v = t["p"], t["g"], t["m"], t["v"]
             po, mo, vo = (torch.empty_like(p) for _ in range(3))
-            fn, grid = K["adamw_step"], (K["cdiv"](N, 1024),)
+            fn, grid = K["adamw_step"], (K["cdiv"](N, 512),)
 
             def run():
-                fn[grid](p, g, m, v, po, mo, vo, N, *h, BLOCK=1024)
+                fn[grid](p, g, m, v, po, mo, vo, N, *h, BLOCK=512, num_warps=16)
                 return {"p": po, "m": mo, "v": vo}
         else:
             raise NotImplementedError(k)
