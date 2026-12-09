@@ -41,9 +41,14 @@ def _cell(r):
         return "✓ correct"
     m = r.get("metrics", {})
     t = _fmt_time(r["timing"]["median_s"])
+    flag = ""
+    if m.get("pct_of_roofline", 0) > 100:
+        flag += " ⚠ceiling suspect"
+    if r["timing"].get("scaling_suspect"):
+        flag += " ⚠non-linear"
     if "pct_of_roofline" in m:
-        return f"**{m['pct_of_roofline']:.0f}%** · {t}"
-    return t
+        return f"**{m['pct_of_roofline']:.0f}%** · {t}{flag}"
+    return t + flag
 
 
 def _backends_in(results):
@@ -81,7 +86,9 @@ def markdown(data, include_numpy=False) -> str:
                      + f", **{c['peak_tflops_fp16']:.2f} TFLOP/s** fp16 matmul, **{c['peak_tflops_fp32']:.2f} TFLOP/s** fp32 matmul.")
         lines.append("")
     lines.append("Cell = **% of roofline** · median time per call (higher % is better; 100% = at the measured hardware limit). "
-                 "`✗ wrong` = failed correctness (no time shown), `–` = not implemented, `n/a` = backend unavailable.")
+                 "`✗ wrong` = failed correctness (no time shown), `–` = not implemented, `n/a` = backend unavailable, "
+                 "`⚠ceiling suspect` = above 100% of the measured ceiling, `⚠non-linear` = time did not scale linearly "
+                 "with the number of queued calls.")
     lines.append("")
     for cat in ("inference", "training"):
         lines.append(f"#### {cat.capitalize()} kernels")

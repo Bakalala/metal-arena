@@ -167,10 +167,31 @@ def measure_ceilings() -> dict:
     t_kernel = _time_mlx(k_copy)
     t_op = _time_mlx(lambda: x + 1.0)
     t_read = _time_mlx(lambda: x.sum())
+    # Hand-written read kernel: grid-stride float4 loads, unrolled, partial sums
+    # written out so the loads can't be eliminated. Best of a few launch shapes.
+    best_read = 0.0
+    for tpb, unroll, ntg in [(256, 1, 5120), (256, 8, 320), (1024, 4, 1280)]:
+        nt = tpb * ntg
+        src = f"""
+        uint gid = thread_position_in_grid.x;
+        const device float4* a = (const device float4*)inp;
+        float4 acc = 0;
+        for (uint i = gid; i < {n4}; i += {nt * unroll}) {{
+            #pragma unroll
+            for (uint u = 0; u < {unroll}; u++) {{ uint j = i + u * {nt}; if (j < {n4}) acc += a[j]; }}
+        }}
+        out[gid] = acc.x + acc.y + acc.z + acc.w;"""
+        rk = mx.fast.metal_kernel(name=f"arena_read_{tpb}_{unroll}_{ntg}", input_names=["inp"],
+                                  output_names=["out"], source=src)
+        tr = _time_mlx(lambda: rk(inputs=[x], grid=(nt, 1, 1), threadgroup=(tpb, 1, 1),
+                                  output_shapes=[(nt,)], output_dtypes=[mx.float32])[0])
+        best_read = max(best_read, x.nbytes / tr / 1e9)
+    res["bw_read_kernel_gbps"] = best_read
     res["bw_copy_kernel_gbps"] = nbytes / t_kernel / 1e9
     res["bw_mlx_elementwise_gbps"] = nbytes / t_op / 1e9
     res["bw_read_only_gbps"] = x.nbytes / t_read / 1e9
-    res["peak_bw_gbps"] = max(res["bw_copy_kernel_gbps"], res["bw_mlx_elementwise_gbps"], res["bw_read_only_gbps"])
+    res["peak_bw_gbps"] = max(res["bw_copy_kernel_gbps"], res["bw_mlx_elementwise_gbps"],
+                              res["bw_read_only_gbps"], res["bw_read_kernel_gbps"])
     del x
 
     # Compute: large square matmuls.
@@ -182,7 +203,7 @@ def measure_ceilings() -> dict:
         t = _time_mlx(lambda: a @ b)
         res[key] = 2 * n**3 / t / 1e12
     res["method"] = (
-        "bandwidth = best of: float4 Metal copy kernel, MLX x+1 (both 2*512MiB moved), MLX sum (512MiB read); "
+        "bandwidth = best of: float4 Metal copy kernel, MLX x+1 (both 2*512MiB moved), MLX sum and an unrolled float4 Metal read kernel (512MiB read, 3 launch shapes); "
         "compute = 2*4096^3 / time of an MLX 4096^3 matmul; median of 10"
     )
     return res

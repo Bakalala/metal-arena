@@ -64,6 +64,24 @@ def time_run(run, sync, warmup=WARMUP, reps=REPS) -> dict:
         times.append((time.perf_counter() - t0) / inner)
         del out
     times.sort()
+    # Linear-scaling sanity check: per-call time with inner/4 queued calls
+    # should not be much larger than with inner calls. A large ratio would mean
+    # repeated identical calls are being deduplicated or cached.
+    scaling = None
+    if inner >= 8:
+        small = inner // 4
+        st = []
+        for _ in range(3):
+            t0 = time.perf_counter()
+            if many is not None:
+                out = many(small)
+            else:
+                for _ in range(small):
+                    out = run()
+            sync()
+            st.append((time.perf_counter() - t0) / small)
+            del out
+        scaling = sorted(st)[1] / times[len(times) // 2]
     # Latency of one isolated call: launch + wait, nothing else queued.
     lat = []
     for _ in range(min(20, max(3, inner))):
@@ -78,6 +96,8 @@ def time_run(run, sync, warmup=WARMUP, reps=REPS) -> dict:
         "min_s": times[0],
         "max_s": times[-1],
         "latency_s": lat[len(lat) // 2],
+        "scaling_ratio": scaling,  # per-call(inner/4) / per-call(inner); ~1 expected
+        "scaling_suspect": bool(scaling is not None and scaling > 2.0),
         "inner": inner,
         "reps": reps,
     }

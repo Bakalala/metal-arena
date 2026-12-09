@@ -43,6 +43,31 @@ def _skip_offline_compiler_check():
         _dev.check_metal_compiler = lambda: "skipped: runtime newLibraryWithSource is used"
 
 
+def _fix_buffer_overrelease():
+    """numba-metal's `runtime.array._alloc_buffer` calls `buf.release()` right
+    after `newBufferWithLength_options_`, assuming PyObjC leaves the buffer at
+    retainCount 2. With pyobjc-framework-Metal 13.1 on this machine the count is
+    already 1, so that release frees the buffer and the first
+    `copy_to_device` dies with SIGTRAP (EXC_BREAKPOINT in objc object_getClass,
+    from `self._buffer.contents()`). Only release when the count really is 2."""
+    from numba_metal.runtime import array as _arr
+
+    if getattr(_arr, "_arena_patched", False):
+        return
+
+    def _alloc_buffer(nbytes):
+        device = _arr.get_context().device
+        buf = device.newBufferWithLength_options_(max(int(nbytes), 1), _arr._STORAGE_MODE_SHARED)
+        if buf is None:
+            raise _arr.MetalRuntimeError(f"Failed to allocate a {nbytes}-byte MTLBuffer.")
+        if buf.retainCount() > 1:
+            buf.release()
+        return buf
+
+    _arr._alloc_buffer = _alloc_buffer
+    _arr._arena_patched = True
+
+
 def _available():
     try:
         from numba_metal import metal  # noqa: F401
@@ -50,6 +75,7 @@ def _available():
         return False, f"numba_metal not importable: {type(e).__name__}: {e}"
     try:
         _skip_offline_compiler_check()
+        _fix_buffer_overrelease()
     except Exception as e:
         return False, f"numba_metal toolchain check: {type(e).__name__}: {e}"
     return True, ""
@@ -85,7 +111,7 @@ def _kernels():
         metal.barrier()
         acc = 0.0
         for i in range(tid, C, 256):
-            acc += math.exp(x[base + i] - m)
+            acc = acc + math.exp(x[base + i] - m)
         red[tid] = acc
         metal.barrier()
         s = 128
@@ -106,8 +132,8 @@ def _kernels():
         base = row * D
         acc = 0.0
         for i in range(tid, D, 256):
-            v = np.float32(x[base + i])
-            acc += v * v
+            v = x[base + i] * 1.0
+            acc = acc + v * v
         red[tid] = acc
         metal.barrier()
         s = 128
@@ -118,7 +144,7 @@ def _kernels():
             s = s // 2
         r = 1.0 / math.sqrt(red[0] / D + eps)
         for i in range(tid, D, 256):
-            out[base + i] = np.float16(np.float32(x[base + i]) * r * np.float32(w[i]))
+            out[base + i] = (x[base + i] * 1.0) * r * (w[i] * 1.0)
 
     @metal.jit
     def gemv_k(W, x, out, N, K):
@@ -132,7 +158,7 @@ def _kernels():
         if row < N:
             base = row * K
             for k in range(lane, K, 32):
-                acc += np.float32(W[base + k]) * np.float32(x[k])
+                acc = acc + (W[base + k] * 1.0) * (x[k] * 1.0)
         red[tid] = acc
         metal.barrier()
         s = 16
@@ -142,7 +168,7 @@ def _kernels():
             metal.barrier()
             s = s // 2
         if lane == 0 and row < N:
-            out[row] = np.float16(red[tid])
+            out[row] = red[tid]
 
     _K = {"softmax": softmax_k, "rmsnorm": rmsnorm_k, "gemv": gemv_k}
     return _K

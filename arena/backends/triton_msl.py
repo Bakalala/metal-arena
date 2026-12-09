@@ -20,7 +20,7 @@ kernel launch (Triton's Python launcher overhead included).
 from __future__ import annotations
 
 from arena.backends.torch_mps import TorchBase, torch_mps_available
-from arena.kernels import EPS
+from arena.kernels import EPS, adamw_scalars
 
 PORT = "mocusez/triton-metal"
 WHEEL = "triton-3.9.0+gitfaeadbc2 (mocusez/triton-metal release 20261122)"
@@ -70,7 +70,94 @@ def _kernels():
             acc += tl.sum(w.to(tl.float32) * xv.to(tl.float32)[None, :], axis=1)
         tl.store(out_ptr + rn, acc.to(tl.float16), mask=nmask)
 
+    # ---- training kernels (Liger-Kernel style) ----
+    @triton.jit
+    def silu_mul_k(g_ptr, u_ptr, out_ptr, N, BLOCK: tl.constexpr):
+        offs = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+        mask = offs < N
+        g = tl.load(g_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        u = tl.load(u_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        tl.store(out_ptr + offs, (g / (1.0 + tl.exp(-g)) * u).to(tl.float16), mask=mask)
+
+
+    @triton.jit
+    def softmax_bwd_k(y_ptr, dy_ptr, dx_ptr, C, BLOCK: tl.constexpr):
+        row = tl.program_id(0)
+        offs = tl.arange(0, BLOCK)
+        mask = offs < C
+        y = tl.load(y_ptr + row * C + offs, mask=mask, other=0.0)
+        dy = tl.load(dy_ptr + row * C + offs, mask=mask, other=0.0)
+        dot = tl.sum(y * dy, axis=0)
+        tl.store(dx_ptr + row * C + offs, y * (dy - dot), mask=mask)
+
+
+    @triton.jit
+    def rmsnorm_bwd_k(x_ptr, w_ptr, dy_ptr, dx_ptr, part_ptr, T, D, eps,
+                      RPP: tl.constexpr, BLOCK: tl.constexpr):
+        # Liger-style: each program owns RPP rows and accumulates its dw partial.
+        pid = tl.program_id(0)
+        offs = tl.arange(0, BLOCK)
+        mask = offs < D
+        w = tl.load(w_ptr + offs, mask=mask, other=0.0)
+        dw = tl.zeros((BLOCK,), dtype=tl.float32)
+        for i in range(RPP):
+            row = pid * RPP + i
+            if row < T:
+                x = tl.load(x_ptr + row * D + offs, mask=mask, other=0.0)
+                dy = tl.load(dy_ptr + row * D + offs, mask=mask, other=0.0)
+                r = 1.0 / tl.sqrt(tl.sum(x * x, axis=0) / D + eps)
+                sgx = tl.sum(dy * w * x, axis=0)
+                dx = r * dy * w - (r * r * r * sgx / D) * x
+                tl.store(dx_ptr + row * D + offs, dx, mask=mask)
+                dw += dy * x * r
+        tl.store(part_ptr + pid * D + offs, dw, mask=mask)
+
+
+    @triton.jit
+    def cross_entropy_k(logits_ptr, t_ptr, loss_ptr, grad_ptr, T, V, BLOCK: tl.constexpr):
+        # Liger-style: online max/sum-exp over the row, then a second pass for the gradient.
+        row = tl.program_id(0)
+        base = logits_ptr + row * V
+        tgt = tl.load(t_ptr + row)
+        m = -float("inf")
+        s = 0.0
+        for start in range(0, V, BLOCK):
+            offs = start + tl.arange(0, BLOCK)
+            x = tl.load(base + offs, mask=offs < V, other=-float("inf"))
+            m_new = tl.maximum(m, tl.max(x, axis=0))
+            s = s * tl.exp(m - m_new) + tl.sum(tl.exp(x - m_new), axis=0)
+            m = m_new
+        xt = tl.load(base + tgt)
+        tl.store(loss_ptr + row, m + tl.log(s) - xt)
+        for start in range(0, V, BLOCK):
+            offs = start + tl.arange(0, BLOCK)
+            mask = offs < V
+            x = tl.load(base + offs, mask=mask, other=-float("inf"))
+            p = tl.exp(x - m) / s
+            p = tl.where(offs == tgt, p - 1.0, p)
+            tl.store(grad_ptr + row * V + offs, p / T, mask=mask)
+
+
+    @triton.jit
+    def adamw_k(p_ptr, g_ptr, m_ptr, v_ptr, po_ptr, mo_ptr, vo_ptr, N,
+                lr, b1, b2, eps, wd, bc1, bc2, BLOCK: tl.constexpr):
+        offs = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+        mask = offs < N
+        p = tl.load(p_ptr + offs, mask=mask, other=0.0)
+        g = tl.load(g_ptr + offs, mask=mask, other=0.0)
+        m = tl.load(m_ptr + offs, mask=mask, other=0.0)
+        v = tl.load(v_ptr + offs, mask=mask, other=0.0)
+        p = p - lr * wd * p
+        m = b1 * m + (1.0 - b1) * g
+        v = b2 * v + (1.0 - b2) * g * g
+        p = p - lr * (m / bc1) / (tl.sqrt(v / bc2) + eps)
+        tl.store(po_ptr + offs, p, mask=mask)
+        tl.store(mo_ptr + offs, m, mask=mask)
+        tl.store(vo_ptr + offs, v, mask=mask)
+
     _K = {"softmax": softmax_k, "rmsnorm": rmsnorm_k, "gemv": gemv_k,
+          "silu_mul": silu_mul_k, "softmax_bwd": softmax_bwd_k, "rmsnorm_bwd": rmsnorm_bwd_k,
+          "cross_entropy": cross_entropy_k, "adamw_step": adamw_k,
           "next_pow2": triton.next_power_of_2, "cdiv": triton.cdiv}
     return _K
 
@@ -79,11 +166,14 @@ class TritonMSL(TorchBase):
     name = "triton_msl"
     label = f"Triton (Metal port: {PORT})"
     kind = "third_party"
-    kernels = ("softmax", "rmsnorm", "gemv")
+    kernels = ("softmax", "rmsnorm", "gemv", "silu_mul",
+               "softmax_bwd", "rmsnorm_bwd", "cross_entropy", "adamw_step")
     notes = {
         "softmax": "one program per row, whole row in one block",
         "rmsnorm": "one program per row, whole row in one block",
         "gemv": "BN=16 rows x BK=128 tile per program, fp32 accumulate",
+        "rmsnorm_bwd": "Liger-style: 32 rows per program, dw partials in registers",
+        "cross_entropy": "Liger-style: online max/sum-exp, then gradient pass (4096-wide blocks)",
     }
 
     def available(self):
@@ -144,6 +234,56 @@ class TritonMSL(TorchBase):
             def run():
                 fn[grid](W, x, out, N, Kd, BN=BN, BK=BK)
                 return {"out": out}
+        elif k == "silu_mul":
+            g, u = t["g"], t["u"]
+            n = g.numel()
+            out = torch.empty_like(g)
+            fn, grid = K["silu_mul"], (K["cdiv"](n, 1024),)
+
+            def run():
+                fn[grid](g, u, out, n, BLOCK=1024)
+                return {"out": out}
+        elif k == "softmax_bwd":
+            R, C = cfg["R"], cfg["C"]
+            y, dy = t["y"], t["dy"]
+            dx = torch.empty_like(y)
+            fn, B = K["softmax_bwd"], K["next_pow2"](C)
+
+            def run():
+                fn[(R,)](y, dy, dx, C, BLOCK=B)
+                return {"dx": dx}
+        elif k == "rmsnorm_bwd":
+            T, D = cfg["T"], cfg["D"]
+            RPP = 32
+            nb = K["cdiv"](T, RPP)
+            x, w, dy = t["x"], t["w"], t["dy"]
+            dx = torch.empty_like(x)
+            part = torch.empty((nb, D), dtype=torch.float32, device="mps")
+            fn, B = K["rmsnorm_bwd"], K["next_pow2"](D)
+
+            def run():
+                fn[(nb,)](x, w, dy, dx, part, T, D, EPS, RPP=RPP, BLOCK=B)
+                return {"dx": dx, "dw": part.sum(0)}
+        elif k == "cross_entropy":
+            T, V = cfg["T"], cfg["V"]
+            logits, tg = t["logits"], t["targets"]
+            rows = torch.empty(T, dtype=torch.float32, device="mps")
+            grad = torch.empty_like(logits)
+            fn = K["cross_entropy"]
+
+            def run():
+                fn[(T,)](logits, tg, rows, grad, T, V, BLOCK=4096)
+                return {"loss": rows.mean(), "dlogits": grad}
+        elif k == "adamw_step":
+            N = cfg["N"]
+            h = [float(v) for v in adamw_scalars()]
+            p, g, m, v = t["p"], t["g"], t["m"], t["v"]
+            po, mo, vo = (torch.empty_like(p) for _ in range(3))
+            fn, grid = K["adamw_step"], (K["cdiv"](N, 1024),)
+
+            def run():
+                fn[grid](p, g, m, v, po, mo, vo, N, *h, BLOCK=1024)
+                return {"p": po, "m": mo, "v": vo}
         else:
             raise NotImplementedError(k)
         torch.mps.synchronize()

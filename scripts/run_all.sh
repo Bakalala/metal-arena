@@ -17,6 +17,11 @@ $PIP install -e ".[all]"
 #   Triton (mocusez/triton-metal port), Python 3.12 / macOS 15+ wheel:
 #     gh release download 20261122 -R mocusez/triton-metal -p '*.whl' -D /tmp/triton-metal
 #     $PIP install /tmp/triton-metal/triton-3.9.0+*.whl
+#   TileLang (macOS arm64 wheel on PyPI):
+#     $PIP install tilelang
+#   numba-metal (not on PyPI; tested at commit 35d20ac):
+#     $PIP install "git+https://github.com/eviking/numba-metal@35d20ac"
+#   Mojo needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (offline Metal compiler).
 
 .venv/bin/python -m arena hw
 .venv/bin/python -m pytest -q
