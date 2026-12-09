@@ -26,7 +26,7 @@ See [docs/landscape.md](docs/landscape.md) for everything that exists in this sp
 
 ## What we found (Apple M4, 10-core GPU, 16 GB)
 
-All numbers below come from [`results/apple-m4-2026-12-09.json`](results/apple-m4-2026-12-09.json). Measured ceilings: **112 GB/s** DRAM bandwidth (Apple's datasheet: 120 GB/s), **3.72 TFLOP/s** fp16 and **3.29 TFLOP/s** fp32 matmul.
+All numbers below come from [`results/apple-m4-2026-12-09.json`](results/apple-m4-2026-12-09.json). Measured ceilings: **112 GB/s** DRAM bandwidth (Apple's datasheet: 120 GB/s), **3.72 TFLOP/s** fp16 and **3.29 TFLOP/s** fp32 matmul. These are results from **one machine** (a base M4 with 16 GB); chips with more bandwidth per GPU core will shift some of them, so results from other Macs are welcome (see below).
 
 1. **Training kernels sit further from the roofline than inference kernels.** Taking the best of MLX, PyTorch eager and `torch.compile` for each kernel, the median is about 90% of roofline for inference (non-decode configs) and 84% for training. The framework you actually use matters more than the median suggests:
    - **PyTorch eager, RMSNorm backward: 6% of roofline** (14.9 ms, via autograd on `F.rms_norm`). Our fused Metal kernel: 83% (1.09 ms), **13.7× faster**. MLX's autodiff of `mx.fast.rms_norm` is close (79%).
