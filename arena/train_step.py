@@ -109,7 +109,7 @@ def run_one(a):
     n_params = sum(v.size for _, v in tree_flatten(model.parameters()))
     n_train = sum(v.size for _, v in tree_flatten(model.trainable_parameters()))
     optimizer = optim.Adam(learning_rate=1e-5)
-    loss_fn = {"mlx_lm": mlx_lm_loss, "fused": fused_loss, "chunked_ckpt": chunked_ckpt_loss}[a.loss]
+    loss_fn = {"mlx_lm": mlx_lm_loss, "fused": fused_loss, "chunked_ckpt": chunked_ckpt_loss, "seq_ce": seq_ce_loss}[a.loss]
     if a.grad_checkpoint:
         from mlx_lm.tuner.trainer import grad_checkpoint
 
@@ -201,6 +201,31 @@ def chunked_ckpt_loss(model, batch, lengths):
     return ce / ntoks, ntoks
 
 
+_SEQ = {}
+
+
+def seq_ce_loss(model, batch, lengths):
+    """LM head + cross-entropy in chunks that run strictly one after another
+    (arena/seq_loss.py): peak memory is one chunk's logits, not all of them.
+    Chunk size from ARENA_CKPT_CHUNK (default 512). Every position is a target in
+    this benchmark (lengths = [0, T]); a padding mask would need per-row weights."""
+    import mlx.core as mx
+
+    from arena.seq_loss import make_seq_ce
+
+    chunk = int(os.environ.get("ARENA_CKPT_CHUNK", "512"))
+    inputs, targets = batch[:, :-1], batch[:, 1:]
+    hidden = model.model(inputs)
+    head = model.model.embed_tokens if model.args.tie_word_embeddings else model.lm_head
+    head_grad = "weight" in head.trainable_parameters()
+    key = (chunk, head_grad)
+    if key not in _SEQ:
+        _SEQ[key] = make_seq_ce(chunk=chunk, head_grad=head_grad)
+    h = hidden.reshape(-1, hidden.shape[-1])
+    ntoks = mx.array(targets.size)
+    return _SEQ[key](h, head.weight, targets.reshape(-1)), ntoks
+
+
 _LCE = None
 
 
@@ -277,7 +302,7 @@ def sweep(a):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--mode", default="full", choices=["full", "lora"])
-    p.add_argument("--loss", default="mlx_lm", choices=["mlx_lm", "fused", "chunked_ckpt"])
+    p.add_argument("--loss", default="mlx_lm", choices=["mlx_lm", "fused", "chunked_ckpt", "seq_ce"])
     p.add_argument("--seq", type=int, default=1024)
     p.add_argument("--batch", type=int, default=1)
     p.add_argument("--steps", type=int, default=5)

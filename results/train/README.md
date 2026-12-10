@@ -19,3 +19,9 @@ Raw JSON from the training benchmarks. `summary.md` is generated from these by `
 | `attn-layout-model-run*.jsonl` | attention with mlx-lm's transposed q/k/v layout, MLX vs ours, 3 runs | `arena/attn_probe.py --layout model` |
 | `attn-v3-{default,best,best8}-run*.jsonl` | our default vs the best variants (`fwd=own,dq_mode=atomic,dkv_kvtg=1`, and with `dkv_nsg=8`) vs MLX, 3 runs | `arena/attn_probe.py --config ...` |
 | `ab3-attn-interleaved.jsonl` | whole training step, 3-way interleaved A/B: MLX vs our first default vs best variant, 3 rounds | `arena/train_step.py --attn ours --attn-config ...` |
+
+**Known overlaps (GPU work that ran alongside a timed queue):**
+- `baseline-mlx-lm-run2/3`, `gradckpt-run2/3`, `torch-hf-run2/3`: a few seconds of small correctness checks (T ≤ 512) ran during these. Each number is a median of 5 steps, then of 3 runs, so a few seconds can shift at most one step of one configuration.
+- `head-mem-run1.jsonl`: the attention tests ran during it. Its peak-memory column is per-process and unaffected; its `ms` column is not reliable.
+- A strided-kernel timing run was contaminated the same way. It was discarded and re-run.
+| `head-mem-run1.jsonl`, `head-mem-seq-run1.jsonl` | LM head + loss alone: extra peak memory for naive, chunked (PR #1983 pattern) and sequential (`mx.depends`) | `arena/head_mem.py` |

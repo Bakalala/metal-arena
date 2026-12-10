@@ -1,0 +1,12 @@
+{"T": 2048, "variant": "naive", "train_head": false, "ms": 413.4583749109879, "peak_extra_gib": 0.579612735658884}
+{"T": 2048, "variant": "naive", "train_head": true, "ms": 590.5706660123542, "peak_extra_gib": 0.5796051062643528}
+{"T": 2048, "variant": "sequential", "train_head": false, "ms": 625.4757500719279, "peak_extra_gib": 2.313665386289358}
+{"T": 2048, "variant": "sequential", "train_head": true, "ms": 870.6510410411283, "peak_extra_gib": 3.325414653867483}
+{"T": 4096, "variant": "naive", "train_head": false, "ms": 872.8209999389946, "peak_extra_gib": 1.159225471317768}
+{"T": 4096, "variant": "naive", "train_head": true, "ms": 1271.1072090314701, "peak_extra_gib": 1.1592102088034153}
+{"T": 4096, "variant": "sequential", "train_head": false, "ms": 1308.408375014551, "peak_extra_gib": 3.6138439178466797}
+{"T": 4096, "variant": "sequential", "train_head": true, "ms": 1884.4370420556515, "peak_extra_gib": 5.201276779174805}
+{"T": 8192, "variant": "naive", "train_head": false, "ms": 1830.2765419939533, "peak_extra_gib": 2.3184514082968235}
+{"T": 8192, "variant": "naive", "train_head": true, "ms": 2494.2107920069247, "peak_extra_gib": 2.3184204138815403}
+{"T": 8192, "variant": "sequential", "train_head": false, "ms": 2682.5535830575973, "peak_extra_gib": 5.924406047910452}
+{"T": 8192, "variant": "sequential", "train_head": true, "ms": 3698.6996670020744, "peak_extra_gib": 9.242795944213867}

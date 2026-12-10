@@ -23,6 +23,7 @@ def main():
     p.add_argument("--dim", type=int, default=1024)
     p.add_argument("--vocab", type=int, default=151936)
     p.add_argument("--chunk", type=int, default=512)
+    p.add_argument("--variants", default="naive,chunked,sequential")
     a = p.parse_args()
     D, V, C = a.dim, a.vocab, a.chunk
     dt = mx.bfloat16
@@ -52,8 +53,17 @@ def main():
         W = (mx.random.normal((V, D)) * 0.02).astype(dt)
         t = mx.random.randint(0, V, (T,))
         mx.eval(h, W, t)
-        for name, f in (("naive", naive), ("chunked", chunked)):
+        from arena.seq_loss import make_seq_ce
+
+        seq_w = make_seq_ce(chunk=C, head_grad=True)
+        seq_f = make_seq_ce(chunk=C, head_grad=False)
+        for name, f in (("naive", naive), ("chunked", chunked), ("sequential", None)):
             for train_w in (False, True):
+                if name not in a.variants.split(","):
+                    continue
+                if name == "sequential":
+                    sf = seq_w if train_w else seq_f
+                    f = lambda h, W, t, sf=sf: sf(h, W, t)  # noqa: E731
                 argn = (0, 1) if train_w else 0
                 fn = mx.compile(mx.value_and_grad(f, argnums=argn))
                 try:

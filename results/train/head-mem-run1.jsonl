@@ -1,0 +1,12 @@
+{"T": 2048, "variant": "naive", "train_head": false, "ms": 407.6950419694185, "peak_extra_gib": 0.579612735658884}
+{"T": 2048, "variant": "naive", "train_head": true, "ms": 646.4178329333663, "peak_extra_gib": 1.1591949500143528}
+{"T": 2048, "variant": "chunked", "train_head": false, "ms": 610.8745000092313, "peak_extra_gib": 1.159189224243164}
+{"T": 2048, "variant": "chunked", "train_head": true, "ms": 783.7892910465598, "peak_extra_gib": 2.0158786736428738}
+{"T": 4096, "variant": "naive", "train_head": false, "ms": 840.076916036196, "peak_extra_gib": 1.159225471317768}
+{"T": 4096, "variant": "naive", "train_head": true, "ms": 1374.8983329860494, "peak_extra_gib": 1.1592102088034153}
+{"T": 4096, "variant": "chunked", "train_head": false, "ms": 1273.8883330021054, "peak_extra_gib": 2.250993724912405}
+{"T": 4096, "variant": "chunked", "train_head": true, "ms": 1640.4506670078263, "peak_extra_gib": 3.559944149106741}
+{"T": 8192, "variant": "naive", "train_head": false, "ms": 1867.1732499497011, "peak_extra_gib": 2.3184514082968235}
+{"T": 8192, "variant": "naive", "train_head": true, "ms": 2838.9946669340134, "peak_extra_gib": 2.3184204138815403}
+{"T": 8192, "variant": "chunked", "train_head": false, "ms": 2542.406916967593, "peak_extra_gib": 3.8966369815170765}
+{"T": 8192, "variant": "chunked", "train_head": true, "ms": 3273.9176669856533, "peak_extra_gib": 6.917366042733192}

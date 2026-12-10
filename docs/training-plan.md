@@ -217,6 +217,27 @@ Both get slower than with contiguous inputs; ours by 8–9 ms at 4,096 (95.3 →
 
 The best variant wins in every configuration and every round, so it's now the default for bf16 and fp16. The old path stays one `set_config` call away for bitwise-reproducible dQ.
 
+### 2. Memory: chunking the LM head + loss (in progress)
+
+In a full fine-tune, mlx-lm PR #1983's chunked loss *raises* peak memory: 7.33 vs 6.54 GiB at 4,096 tokens with grad checkpointing, 10.04 vs 8.98 at 8,192. For LoRA it lowers it: 6.43 vs 11.89 GiB at 16,384.
+
+To find out why, [`arena/head_mem.py`](../arena/head_mem.py) measures the head + loss alone, forward + backward, extra memory above inputs and weights. V = 151,936, D = 1,024, chunks of 512 ([`head-mem-run1.jsonl`](../results/train/head-mem-run1.jsonl), [`head-mem-seq-run1.jsonl`](../results/train/head-mem-seq-run1.jsonl)):
+
+| T | head | naive (stock) | chunked (PR #1983 pattern) | sequential (mx.depends) |
+|---|---|---|---|---|
+| 2,048 | frozen | 0.58 GiB | 1.16 GiB | 2.31 GiB |
+| 2,048 | trained | 1.16 GiB | 2.02 GiB | 3.33 GiB |
+| 4,096 | frozen | 1.16 GiB | 2.25 GiB | 3.61 GiB |
+| 4,096 | trained | 1.16 GiB | 3.56 GiB | 5.20 GiB |
+| 8,192 | frozen | 2.32 GiB | 3.90 GiB | 5.92 GiB |
+| 8,192 | trained | 2.32 GiB | 6.92 GiB | 9.24 GiB |
+
+- **Stock is already lean.** MLX's fused cross-entropy keeps only the bf16 logits: 2.32 GiB at 8k, whether or not the head is trained.
+- **Chunking makes it worse in isolation,** and much worse with a trained head (6.92 GiB at 8k). The growth matches the 16 per-chunk `[V, D]` weight gradients (297 MiB each) all being alive at once. MLX evaluates the lazy graph breadth-first (`MLX_BFS_MAX_WIDTH`, default 20) and batches many ops into one command buffer, so the chunks are not run one after another.
+- **Forcing order with `mx.depends` did not help** ([`arena/seq_loss.py`](../arena/seq_loss.py), correct but 9.24 GiB at 8k). Every chunk's fp32 logits and softmax still coexist.
+
+Next: the same probe under MLX's scheduler settings (`MLX_BFS_MAX_WIDTH`, `MLX_MAX_OPS_PER_BUFFER`, `MLX_MAX_MB_PER_BUFFER`).
+
 ## Is training memory-bound or compute-bound?
 
 Both, in three different ways. The figures in this section are arithmetic for planning, not measurements. The baseline will replace them.
