@@ -123,20 +123,22 @@ def _kernels():
         row = tl.program_id(0)
         base = logits_ptr + row * V
         tgt = tl.load(t_ptr + row)
+        # The target logit is picked out of the first pass's loads, not read with
+        # its own tl.load: when grad_ptr aliases logits_ptr (in-place use in
+        # linear_cross_entropy) the compiler assumes the pointers don't alias and
+        # may sink a standalone load (even one written first) past the gradient
+        # stores. We saw the loss off by up to 9e-4. Accumulate per lane, reduce once.
+        xt_vec = tl.zeros([BLOCK], dtype=tl.float32)
         m = -float("inf")
         s = 0.0
-        xt = 0.0
         for start in range(0, V, BLOCK):
             offs = start + tl.arange(0, BLOCK)
             x = tl.load(base + offs, mask=offs < V, other=-float("inf"))
             m_new = tl.maximum(m, tl.max(x, axis=0))
             s = s * tl.exp(m - m_new) + tl.sum(tl.exp(x - m_new), axis=0)
             m = m_new
-            # Pick up the target logit during this pass rather than with a
-            # separate load: when grad_ptr aliases logits_ptr (in-place use in
-            # linear_cross_entropy), Triton assumes no aliasing and may move a
-            # later load past the gradient stores.
-            xt += tl.sum(tl.where(offs == tgt, x, 0.0), axis=0)
+            xt_vec += tl.where(offs == tgt, x, 0.0)
+        xt = tl.sum(xt_vec, axis=0)
         tl.store(loss_ptr + row, m + tl.log(s) - xt)
         for start in range(0, V, BLOCK):
             offs = start + tl.arange(0, BLOCK)

@@ -127,6 +127,18 @@ def cmd_report(args):
     print(f"# wrote {md}" + (f" and {png}" if png else ""))
 
 
+def cmd_combine(args):
+    import json as _json
+
+    from arena.report import median_of_runs, write_reports
+
+    data = median_of_runs(args.runs)
+    with open(args.out, "w") as f:
+        _json.dump(data, f, indent=1)
+    md, png = write_reports(args.out)
+    print(f"# wrote {args.out}, {md}" + (f" and {png}" if png else ""))
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="arena", description="Benchmark GPU kernel languages on Apple Silicon")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -149,6 +161,10 @@ def main(argv=None):
     rp.add_argument("json", help="main results file (machine info and ceilings come from here)")
     rp.add_argument("--merge", nargs="*", help="more result files to merge into the main one (e.g. from a side venv)")
     rp.set_defaults(fn=cmd_report)
+    cb = sub.add_parser("combine", help="per-row median of repeated full runs -> one results file + reports")
+    cb.add_argument("runs", nargs="+", help="result JSONs from repeated runs on the same machine")
+    cb.add_argument("--out", required=True, help="output JSON path")
+    cb.set_defaults(fn=cmd_combine)
     args = p.parse_args(argv)
     return args.fn(args) or 0
 

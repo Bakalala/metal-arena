@@ -29,11 +29,19 @@ Two extra numbers are recorded per result so that the queuing method can't hide 
 
 **Decode configs measure overhead, not bandwidth.** A one-token RMSNorm moves 8 KB; even rotated over 64 copies, its inputs stay in the system-level cache. Its "% of roofline" is therefore a measure of how much per-call overhead a backend adds, not of bandwidth, and decode configs are excluded from the medians quoted in the README.
 
+## Repeated runs and swap
+
+**Warm-up** is five synchronized rounds, one at a time. (Queuing all of them into one MLX graph kept five calls' temporaries alive at once: 5 × 3 GB for the naive `linear_cross_entropy`, which pushed a 16 GB machine into swap and made that row read anywhere from 1.4 to 49 s.)
+
+**Swap check.** Before and after timing each row we read the machine's cumulative swap-out counter (`vm_stat`, `Swapouts` × page size). If more than 64 MiB was swapped out while the row was timed, the row gets `timing.swap_suspect = true` and is shown with **⚠swap** (`!` in the heatmap). The cause may be the row itself or anything else on the machine; either way its time is less trustworthy.
+
+**Three runs, per-row median.** The published results file is `python -m arena combine run1.json run2.json run3.json`. For each row it keeps the run whose median time is the middle one, and records all three medians and their spread (`timing.runs_median_s`, `timing.runs_spread_pct`). It flags swap if any run swapped and keeps the worst peak memory. If any run failed correctness or errored, it keeps that failure. Ceilings are the best probe across runs, refined against the combined rows. `scripts/repeatability.py` prints the spread summary (also saved as `results/repeat/repeatability.txt`).
+
 ## Peak memory
 
 For every result we also record the extra device memory one call needs (`memory.peak_extra_bytes`, outputs included, inputs excluded):
 
-- **MLX:** `mx.get_peak_memory()` minus active memory before the call, after `mx.clear_cache()` and `mx.reset_peak_memory()`.
+- **MLX:** `mx.get_peak_memory()` minus active memory before the call, after `mx.clear_cache()` and `mx.reset_peak_memory()`. MLX's buffer reuse varies from call to call (627–894 MiB for the same fused `linear_cross_entropy` call), so we report the worst of 3 calls.
 - **PyTorch eager and Triton (torch tensors):** torch's MPS backend has no peak counter, and `driver_allocated_memory()` sits on a pre-reserved heap that doesn't move. So we sample `torch.mps.current_allocated_memory()` after every dispatched aten op (a `TorchDispatchMode`), when each op's inputs and output are both alive, and take the max.
 - **torch.compile, tinygrad, TileLang, numba-metal:** not measured. Compiled code allocates outside Python dispatch, so the sampling above would miss it.
 

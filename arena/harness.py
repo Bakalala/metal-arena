@@ -19,6 +19,24 @@ ROTATE_BYTES = 256 * 2**20  # rotate over input copies until ~this many input by
 MAX_COPIES = 64
 
 
+SWAP_SUSPECT_BYTES = 64 * 2**20  # this much swapped out during a timed row -> flag it
+
+
+def swapped_out_bytes():
+    """Cumulative bytes this machine has swapped out (macOS `vm_stat`), or None.
+    Read before and after timing a row: if it grew, memory pressure (from this
+    row or anything else running) may have slowed the measured calls."""
+    import re
+    import subprocess
+
+    try:
+        out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
+        page = int(re.search(r"page size of (\d+) bytes", out).group(1))
+        return int(re.search(r"Swapouts:\s+(\d+)", out).group(1)) * page
+    except Exception:
+        return None
+
+
 def release_caches():
     """Return framework buffer caches to the OS between benchmarks. Without
     this, MLX's and PyTorch's caching allocators keep every freed buffer, and on
@@ -197,7 +215,12 @@ def bench_one(spec: KernelSpec, cfg_name: str, backend, ceilings=None, timing=Tr
             copies = 1 if in_bytes >= ROTATE_BYTES else min(MAX_COPIES, -(-ROTATE_BYTES // max(in_bytes, 1)))
             runs = [run] + [backend.prepare(spec, cfg, inputs) for _ in range(copies - 1)]
             backend.sync()
+            sw0 = swapped_out_bytes()
             t = time_run(runs, backend.sync, warmup=warmup, reps=reps)
+            sw1 = swapped_out_bytes()
+            if sw0 is not None and sw1 is not None:
+                t["swapped_out_bytes"] = sw1 - sw0
+                t["swap_suspect"] = (sw1 - sw0) > SWAP_SUSPECT_BYTES
             runs = None
             res["timing"] = t
             res["metrics"] = roofline(spec, cfg, t["median_s"], ceilings)

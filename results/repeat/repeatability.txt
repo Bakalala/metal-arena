@@ -1,0 +1,18 @@
+141 results ok in all 3 runs
+spread of median time (max/min - 1): median 2.1%, 90th pct 8.4%, max 35.8%
+  within 2%: 70/141
+  within 5%: 104/141
+  within 10%: 128/141
+largest spreads:
+  attention_decode       S8192      torch_mps       35.8%  0.334, 0.248, 0.246 ms
+  rmsnorm                decode     torch_mps       24.0%  0.004, 0.004, 0.005 ms
+  cross_entropy          V128k      torch_mps       20.7%  24.099, 29.085, 25.277 ms
+  adamw_step             16M        mlx_metal       19.2%  4.255, 4.671, 5.071 ms
+  cross_entropy          V32k       mlx_metal       18.1%  1.716, 1.453, 1.454 ms
+  softmax_bwd            train      torch_compile   17.8%  2.123, 2.378, 2.019 ms
+  silu_mul               prefill    mlx_ops         16.6%  1.008, 1.013, 1.176 ms
+  gemv                   up         tinygrad        16.0%  0.379, 0.379, 0.439 ms
+  linear_cross_entropy   T8k_V32k   mlx_ops         15.6%  1331.003, 1322.858, 1529.237 ms
+  adamw_step             16M        mlx_ops         14.3%  4.825, 5.515, 4.852 ms
+  q4_gemv                lm_head    mlx_ops         12.5%  1.453, 1.438, 1.618 ms
+  attention_decode       S8192      mlx_ops         10.7%  0.186, 0.168, 0.169 ms

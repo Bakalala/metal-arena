@@ -1,0 +1,7406 @@
+{
+ "timestamp": "2026-12-09T20:48:04",
+ "machine": {
+  "chip": "Apple M4",
+  "gpu_cores": 10,
+  "memory_gb": 16.0,
+  "os": "macOS 27.2.1",
+  "arch": "arm64",
+  "published_bw_gbps": 120.0,
+  "packages": {
+   "python": "3.12.13",
+   "numpy": "2.5.5",
+   "mlx": "0.32.5",
+   "torch": "2.15.0",
+   "matplotlib": "3.11.2",
+   "tinygrad": "0.14.0",
+   "triton": "3.9.0+gitfaeadbc2",
+   "tilelang": "0.1.16",
+   "numba": "0.67.0",
+   "numba-metal": "0.1.0.dev0"
+  }
+ },
+ "ceilings": {
+  "bw_read_kernel_gbps": 105.74395024494135,
+  "bw_copy_kernel_gbps": 94.19924123038729,
+  "bw_mlx_elementwise_gbps": 99.99962960380924,
+  "bw_read_only_gbps": 103.15101548212455,
+  "peak_bw_gbps": 111.29884279320254,
+  "peak_tflops_fp16": 3.7254068412883985,
+  "peak_tflops_fp32": 3.3145508408580793,
+  "method": "bandwidth = best of: float4 Metal copy kernel, MLX x+1 (both 2*512MiB moved), MLX sum and float4 Metal read kernels (grid-stride and contiguous-chunk, 6 launch shapes; 512MiB read); compute = 2*4096^3 / time of an MLX 4096^3 matmul; median of 10",
+  "probe_peak_bw_gbps": 105.74395024494135,
+  "probe_peak_tflops_fp16": 3.4198329055853973,
+  "probe_peak_tflops_fp32": 3.066775607809149,
+  "peak_bw_source": "gemv/lm_head/torch_compile",
+  "peak_tflops_fp16_source": "gemm/prefill/tinygrad",
+  "peak_tflops_fp32_source": "linear_bwd/train/torch_mps"
+ },
+ "backends": {
+  "numpy": "NumPy reference (CPU, fp32)",
+  "mlx_ops": "MLX built-in ops",
+  "mlx_metal": "Ours: hand-written Metal (mx.fast.metal_kernel)",
+  "torch_mps": "PyTorch eager (MPS)",
+  "torch_compile": "torch.compile (Inductor, MPS)",
+  "tinygrad": "tinygrad (METAL, TinyJit)",
+  "triton_msl": "Triton (Metal port: mocusez/triton-metal)",
+  "tilelang": "TileLang (Metal target, torch MPS tensors)",
+  "mojo": "Mojo (Apple GPU via DeviceContext)",
+  "numba_metal": "numba-metal (Numba-style @metal.jit kernels)"
+ },
+ "settings": {
+  "quick": false,
+  "large": true
+ },
+ "results": [
+  {
+   "kernel": "rmsnorm",
+   "config": "decode",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0016214847564697266,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0016214847564697266
+   },
+   "memory": {
+    "peak_extra_bytes": 4096,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 2.0512269554117173e-06,
+    "min_s": 1.8094465149199072e-06,
+    "max_s": 3.978664178721464e-06,
+    "latency_s": 0.0002406669082120061,
+    "marginal_s": 1.9260791191018915e-06,
+    "scaling_suspect": false,
+    "inner": 1617,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 6029312,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8192.0,
+    "bytes": 12288.0,
+    "gbps": 5.990560901893756,
+    "gflops": 3.9937072679291705,
+    "ideal_s": 1.1040546057456831e-07,
+    "bound": "memory",
+    "pct_of_roofline": 5.382410770455579
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "decode",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009739398956298828,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009739398956298828
+   },
+   "memory": {
+    "peak_extra_bytes": 4096,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 2.685460261464085e-06,
+    "min_s": 2.4837753435056057e-06,
+    "max_s": 4.643793239296856e-06,
+    "latency_s": 0.00020887504797428846,
+    "marginal_s": 2.556260422690444e-06,
+    "scaling_suspect": false,
+    "inner": 1736,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 7798784,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8192.0,
+    "bytes": 12288.0,
+    "gbps": 4.575751939557919,
+    "gflops": 3.0505012930386117,
+    "ideal_s": 1.1040546057456831e-07,
+    "bound": "memory",
+    "pct_of_roofline": 4.111230471694875
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "decode",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009739398956298828,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009739398956298828
+   },
+   "memory": {
+    "peak_extra_bytes": 4096,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 4.695559083252441e-06,
+    "min_s": 3.4527879484016356e-06,
+    "max_s": 6.188251832801274e-06,
+    "latency_s": 0.0001343749463558197,
+    "marginal_s": 4.899565568332797e-06,
+    "scaling_suspect": false,
+    "inner": 1608,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8192.0,
+    "bytes": 12288.0,
+    "gbps": 2.6169407693808755,
+    "gflops": 1.7446271795872503,
+    "ideal_s": 1.1040546057456831e-07,
+    "bound": "memory",
+    "pct_of_roofline": 2.3512740148100644
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "decode",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009739398956298828,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009739398956298828
+   },
+   "timing": {
+    "median_s": 1.1741531154667333e-05,
+    "min_s": 1.068488475218428e-05,
+    "max_s": 1.2476693414927903e-05,
+    "latency_s": 0.00041312503162771463,
+    "marginal_s": 1.134305111152693e-05,
+    "scaling_suspect": false,
+    "inner": 1171,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8192.0,
+    "bytes": 12288.0,
+    "gbps": 1.0465415317758997,
+    "gflops": 0.6976943545172665,
+    "ideal_s": 1.1040546057456831e-07,
+    "bound": "memory",
+    "pct_of_roofline": 0.9402986639496455
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "decode",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009739398956298828,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009739398956298828
+   },
+   "timing": {
+    "median_s": 7.449583069461844e-05,
+    "min_s": 7.27028960524046e-05,
+    "max_s": 7.549347862115373e-05,
+    "latency_s": 0.00023070909082889557,
+    "marginal_s": 7.555105203945685e-05,
+    "scaling_suspect": false,
+    "inner": 230,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8192.0,
+    "bytes": 12288.0,
+    "gbps": 0.1649488284837353,
+    "gflops": 0.10996588565582353,
+    "ideal_s": 1.1040546057456831e-07,
+    "bound": "memory",
+    "pct_of_roofline": 0.1482035431313661
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "decode",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "hand-written threadgroup tree reduction (tl.reduce has no Metal impl)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009739398956298828,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009739398956298828
+   },
+   "timing": {
+    "median_s": 5.141133934021248e-06,
+    "min_s": 5.08964114819077e-06,
+    "max_s": 5.192275016385482e-06,
+    "latency_s": 0.0001449589617550373,
+    "marginal_s": 4.9952106734504175e-06,
+    "scaling_suspect": false,
+    "inner": 1658,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8192.0,
+    "bytes": 12288.0,
+    "gbps": 2.3901341917363115,
+    "gflops": 1.5934227944908745,
+    "ideal_s": 1.1040546057456831e-07,
+    "bound": "memory",
+    "pct_of_roofline": 2.147492401315682
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "decode",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "decode",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "one 256-thread threadgroup per row, shared-memory tree reduction",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009739398956298828,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009739398956298828
+   },
+   "timing": {
+    "median_s": 3.980118015857592e-05,
+    "min_s": 3.8268360879153146e-05,
+    "max_s": 5.0332570782348034e-05,
+    "latency_s": 0.0001940840156748891,
+    "marginal_s": 3.986828854324517e-05,
+    "scaling_suspect": false,
+    "inner": 438,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8192.0,
+    "bytes": 12288.0,
+    "gbps": 0.30873456392604776,
+    "gflops": 0.20582304261736517,
+    "ideal_s": 1.1040546057456831e-07,
+    "bound": "memory",
+    "pct_of_roofline": 0.27739242940709474
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "prefill",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0039272308349609375,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0039272308349609375
+   },
+   "memory": {
+    "peak_extra_bytes": 8388608,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.00017361250007525087,
+    "min_s": 0.00017211874946951867,
+    "max_s": 0.00022571916924789547,
+    "latency_s": 0.00042949989438056946,
+    "marginal_s": 0.00017186999941865602,
+    "scaling_suspect": false,
+    "inner": 100,
+    "reps": 10,
+    "input_copies": 32,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 16777216.0,
+    "bytes": 16781312.0,
+    "gbps": 96.65958380143299,
+    "gflops": 96.63599103018538,
+    "ideal_s": 0.0001507770573246688,
+    "bound": "memory",
+    "pct_of_roofline": 86.84689020624423
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "prefill",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.001953125,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.001953125
+   },
+   "memory": {
+    "peak_extra_bytes": 8388608,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.00017676020411736503,
+    "min_s": 0.00017495365333458296,
+    "max_s": 0.0002318520410157436,
+    "latency_s": 0.00043654197361320257,
+    "marginal_s": 0.00017432545978777312,
+    "scaling_suspect": false,
+    "inner": 98,
+    "reps": 10,
+    "input_copies": 32,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 16777216.0,
+    "bytes": 16781312.0,
+    "gbps": 94.93829272146328,
+    "gflops": 94.91512008472385,
+    "ideal_s": 0.0001507770573246688,
+    "bound": "memory",
+    "pct_of_roofline": 85.30034126038689
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "prefill",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.001953125,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.001953125
+   },
+   "memory": {
+    "peak_extra_bytes": 8388608,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.00017422441586778306,
+    "min_s": 0.00017255198067552086,
+    "max_s": 0.0001755004061736388,
+    "latency_s": 0.0003992919810116291,
+    "marginal_s": 0.00017034264410061665,
+    "scaling_suspect": false,
+    "inner": 101,
+    "reps": 10,
+    "input_copies": 32,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 16777216.0,
+    "bytes": 16781312.0,
+    "gbps": 96.32009334865641,
+    "gflops": 96.29658344058986,
+    "ideal_s": 0.0001507770573246688,
+    "bound": "memory",
+    "pct_of_roofline": 86.54186416620952
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "prefill",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.001953125,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.001953125
+   },
+   "timing": {
+    "median_s": 0.00018343838313198153,
+    "min_s": 0.00018244680819755538,
+    "max_s": 0.0001853147132738315,
+    "latency_s": 0.0004112910246476531,
+    "marginal_s": 0.00018034388744075534,
+    "scaling_suspect": false,
+    "inner": 94,
+    "reps": 10,
+    "input_copies": 32,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 16777216.0,
+    "bytes": 16781312.0,
+    "gbps": 91.48200999965239,
+    "gflops": 91.45968097597661,
+    "ideal_s": 0.0001507770573246688,
+    "bound": "memory",
+    "pct_of_roofline": 82.1949336612865
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "prefill",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.001953125,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.001953125
+   },
+   "timing": {
+    "median_s": 0.0002725618816090419,
+    "min_s": 0.0002703413089929039,
+    "max_s": 0.00027769117664052723,
+    "latency_s": 0.0005238750018179417,
+    "marginal_s": 0.0002701380586835976,
+    "scaling_suspect": false,
+    "inner": 68,
+    "reps": 10,
+    "input_copies": 32,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 16777216.0,
+    "bytes": 16781312.0,
+    "gbps": 61.56881476211272,
+    "gflops": 61.55378698208781,
+    "ideal_s": 0.0001507770573246688,
+    "bound": "memory",
+    "pct_of_roofline": 55.31846802442494
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "prefill",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "hand-written threadgroup tree reduction (tl.reduce has no Metal impl)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.001953125,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.001953125
+   },
+   "timing": {
+    "median_s": 0.00018054124060048102,
+    "min_s": 0.00018016622925642878,
+    "max_s": 0.0001811054692855881,
+    "latency_s": 0.000409458065405488,
+    "marginal_s": 0.00017724480777461495,
+    "scaling_suspect": false,
+    "inner": 96,
+    "reps": 10,
+    "input_copies": 32,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 16777216.0,
+    "bytes": 16781312.0,
+    "gbps": 92.9500204174142,
+    "gflops": 92.92733308023641,
+    "ideal_s": 0.0001507770573246688,
+    "bound": "memory",
+    "pct_of_roofline": 83.5139145068371
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "prefill",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "prefill",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "one 256-thread threadgroup per row, shared-memory tree reduction",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.001953125,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.001953125
+   },
+   "timing": {
+    "median_s": 0.0001906940002515111,
+    "min_s": 0.00018970251599106417,
+    "max_s": 0.000192708785205038,
+    "latency_s": 0.0004654999356716871,
+    "marginal_s": 0.00018771905784628222,
+    "scaling_suspect": false,
+    "inner": 93,
+    "reps": 10,
+    "input_copies": 32,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 16777216.0,
+    "bytes": 16781312.0,
+    "gbps": 88.00125844476861,
+    "gflops": 87.97977900653461,
+    "ideal_s": 0.0001507770573246688,
+    "bound": "memory",
+    "pct_of_roofline": 79.06754125761962
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "decode",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 2.9802322387695312e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.9802322387695312e-08
+   },
+   "memory": {
+    "peak_extra_bytes": 524288,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 1.0383313389510974e-05,
+    "min_s": 9.725214155434176e-06,
+    "max_s": 1.5572724565225248e-05,
+    "latency_s": 0.0002002910478040576,
+    "marginal_s": 9.98450250958881e-06,
+    "scaling_suspect": false,
+    "inner": 817,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 655360.0,
+    "bytes": 1048576.0,
+    "gbps": 100.98664661891564,
+    "gflops": 63.116654136822284,
+    "ideal_s": 9.421265969029829e-06,
+    "bound": "memory",
+    "pct_of_roofline": 90.73467799351036
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "decode",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 2.9802322387695312e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.9802322387695312e-08
+   },
+   "memory": {
+    "peak_extra_bytes": 524288,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 1.1669661865488924e-05,
+    "min_s": 1.1440892221433668e-05,
+    "max_s": 1.646626207103311e-05,
+    "latency_s": 0.00020158302504569292,
+    "marginal_s": 1.1112794450576037e-05,
+    "scaling_suspect": false,
+    "inner": 473,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 655360.0,
+    "bytes": 1048576.0,
+    "gbps": 89.85487429597154,
+    "gflops": 56.15929643498222,
+    "ideal_s": 9.421265969029829e-06,
+    "bound": "memory",
+    "pct_of_roofline": 80.73298162041566
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "decode",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 1.4901161193847656e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.4901161193847656e-08
+   },
+   "memory": {
+    "peak_extra_bytes": 524288,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 1.4291769407826699e-05,
+    "min_s": 1.4222444155099202e-05,
+    "max_s": 1.4391257656178226e-05,
+    "latency_s": 0.00019116699695587158,
+    "marginal_s": 1.395826651775613e-05,
+    "scaling_suspect": false,
+    "inner": 815,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 655360.0,
+    "bytes": 1048576.0,
+    "gbps": 73.36922182817764,
+    "gflops": 45.855763642611024,
+    "ideal_s": 9.421265969029829e-06,
+    "bound": "memory",
+    "pct_of_roofline": 65.9209206375132
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "decode",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 1.4901161193847656e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.4901161193847656e-08
+   },
+   "timing": {
+    "median_s": 1.8283700124659105e-05,
+    "min_s": 1.8185922943895998e-05,
+    "max_s": 1.840142227652927e-05,
+    "latency_s": 0.00044870900455862284,
+    "marginal_s": 1.7219170417991424e-05,
+    "scaling_suspect": false,
+    "inner": 727,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 655360.0,
+    "bytes": 1048576.0,
+    "gbps": 57.35031710489457,
+    "gflops": 35.843948190559104,
+    "ideal_s": 9.421265969029829e-06,
+    "bound": "memory",
+    "pct_of_roofline": 51.528224072781796
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "decode",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 2.9802322387695312e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.9802322387695312e-08
+   },
+   "timing": {
+    "median_s": 6.529833990498446e-05,
+    "min_s": 6.393489456968382e-05,
+    "max_s": 6.590966768271755e-05,
+    "latency_s": 0.00024737499188631773,
+    "marginal_s": 6.619813029828947e-05,
+    "scaling_suspect": false,
+    "inner": 256,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 655360.0,
+    "bytes": 1048576.0,
+    "gbps": 16.05823366299636,
+    "gflops": 10.036396039372725,
+    "ideal_s": 9.421265969029829e-06,
+    "bound": "memory",
+    "pct_of_roofline": 14.428032906715089
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "decode",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "note": "hand-written threadgroup tree reduction (tl.reduce has no Metal impl)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 1.4901161193847656e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.4901161193847656e-08
+   },
+   "timing": {
+    "median_s": 1.932673084621246e-05,
+    "min_s": 1.9287307603427996e-05,
+    "max_s": 1.937814146423569e-05,
+    "latency_s": 0.00019154103938490152,
+    "marginal_s": 1.8838200943361297e-05,
+    "scaling_suspect": false,
+    "inner": 650,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 655360.0,
+    "bytes": 1048576.0,
+    "gbps": 54.25521824377731,
+    "gflops": 33.90951140236082,
+    "ideal_s": 9.421265969029829e-06,
+    "bound": "memory",
+    "pct_of_roofline": 48.747333648909134
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "decode",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "softmax",
+   "config": "decode",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "note": "one 256-thread threadgroup per row, shared-memory tree reduction",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 1.4901161193847656e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.4901161193847656e-08
+   },
+   "timing": {
+    "median_s": 3.0654872305207215e-05,
+    "min_s": 3.052107652696822e-05,
+    "max_s": 3.3058197207299435e-05,
+    "latency_s": 0.0002227920340374112,
+    "marginal_s": 3.021232098237508e-05,
+    "scaling_suspect": false,
+    "inner": 431,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 655360.0,
+    "bytes": 1048576.0,
+    "gbps": 34.20585117954913,
+    "gflops": 21.378656987218204,
+    "ideal_s": 9.421265969029829e-06,
+    "bound": "memory",
+    "pct_of_roofline": 30.73333946796274
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "prefill",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 5.960464477539063e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 5.960464477539063e-08
+   },
+   "memory": {
+    "peak_extra_bytes": 67108864,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.0013550256128207995,
+    "min_s": 0.001352910238962907,
+    "max_s": 0.001767791691236198,
+    "latency_s": 0.001649875077418983,
+    "marginal_s": 0.0013302373932674526,
+    "scaling_suspect": false,
+    "inner": 13,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 134217728.0,
+    "gbps": 99.05180147893643,
+    "gflops": 61.90737592433526,
+    "ideal_s": 0.001205922044035818,
+    "bound": "memory",
+    "pct_of_roofline": 88.99625458189031
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "prefill",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 1.1920928955078125e-07,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.1920928955078125e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 67108864,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.0013847596083696072,
+    "min_s": 0.001381073693314997,
+    "max_s": 0.0017869711513272845,
+    "latency_s": 0.0016536249313503504,
+    "marginal_s": 0.0013619125005789102,
+    "scaling_suspect": false,
+    "inner": 13,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 134217728.0,
+    "gbps": 96.92492992197087,
+    "gflops": 60.57808120123179,
+    "ideal_s": 0.001205922044035818,
+    "bound": "memory",
+    "pct_of_roofline": 87.08529890293741
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "prefill",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 1.1920928955078125e-07,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.1920928955078125e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 67108864,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.0013785705310650743,
+    "min_s": 0.0013689102354244543,
+    "max_s": 0.001390826924202534,
+    "latency_s": 0.00164899998344481,
+    "marginal_s": 0.001364341692533344,
+    "scaling_suspect": false,
+    "inner": 13,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 134217728.0,
+    "gbps": 97.36007333357423,
+    "gflops": 60.8500458334839,
+    "ideal_s": 0.001205922044035818,
+    "bound": "memory",
+    "pct_of_roofline": 87.47626739882006
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "prefill",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 5.960464477539063e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 5.960464477539063e-08
+   },
+   "timing": {
+    "median_s": 0.0013368779244566603,
+    "min_s": 0.0013257738568687014,
+    "max_s": 0.001342517855976309,
+    "latency_s": 0.0016305840108543634,
+    "marginal_s": 0.0013217499945312738,
+    "scaling_suspect": false,
+    "inner": 14,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 134217728.0,
+    "gbps": 100.39639786448664,
+    "gflops": 62.74774866530416,
+    "ideal_s": 0.001205922044035818,
+    "bound": "memory",
+    "pct_of_roofline": 90.20435014856977
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "prefill",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 1.1622905731201172e-06,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.1622905731201172e-06
+   },
+   "timing": {
+    "median_s": 0.0029980276594869792,
+    "min_s": 0.002984111003267268,
+    "max_s": 0.0030578471681413553,
+    "latency_s": 0.003333166940137744,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 6,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 134217728.0,
+    "gbps": 44.7686756909265,
+    "gflops": 27.980422306829063,
+    "ideal_s": 0.001205922044035818,
+    "bound": "memory",
+    "pct_of_roofline": 40.223846508546714
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "prefill",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "note": "hand-written threadgroup tree reduction (tl.reduce has no Metal impl)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 1.1920928955078125e-07,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.1920928955078125e-07
+   },
+   "timing": {
+    "median_s": 0.0014035737750908504,
+    "min_s": 0.001399003228960702,
+    "max_s": 0.001411224384075747,
+    "latency_s": 0.0016614999622106552,
+    "marginal_s": 0.0013793209102004767,
+    "scaling_suspect": false,
+    "inner": 13,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 134217728.0,
+    "gbps": 95.62570231929017,
+    "gflops": 59.76606394955636,
+    "ideal_s": 0.001205922044035818,
+    "bound": "memory",
+    "pct_of_roofline": 85.91796636822751
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "prefill",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "softmax",
+   "config": "prefill",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "note": "one 256-thread threadgroup per row, shared-memory tree reduction",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 1.1920928955078125e-07,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.1920928955078125e-07
+   },
+   "timing": {
+    "median_s": 0.0014067916684628774,
+    "min_s": 0.0013959756664310892,
+    "max_s": 0.0014276944178466995,
+    "latency_s": 0.0016784160397946835,
+    "marginal_s": 0.0013898425580312808,
+    "scaling_suspect": false,
+    "inner": 12,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 134217728.0,
+    "gbps": 95.4069682163047,
+    "gflops": 59.62935513519044,
+    "ideal_s": 0.001205922044035818,
+    "bound": "memory",
+    "pct_of_roofline": 85.72143772741146
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "decode",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.005608558654785156,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.005608558654785156
+   },
+   "memory": {
+    "peak_extra_bytes": 16384,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 2.49836175808705e-06,
+    "min_s": 2.4192332873562762e-06,
+    "max_s": 5.86566189670176e-06,
+    "latency_s": 0.0001977919600903988,
+    "marginal_s": 2.3986533178447637e-06,
+    "scaling_suspect": false,
+    "inner": 1526,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 40960.0,
+    "bytes": 49152.0,
+    "gbps": 19.67369210679673,
+    "gflops": 16.39474342233061,
+    "ideal_s": 4.4162184229827325e-07,
+    "bound": "memory",
+    "pct_of_roofline": 17.676457017034036
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "decode",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0038003921508789062,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0038003921508789062
+   },
+   "memory": {
+    "peak_extra_bytes": 16384,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 2.817391025029076e-06,
+    "min_s": 2.72012965397331e-06,
+    "max_s": 6.416024553400909e-06,
+    "latency_s": 0.00019883306231349707,
+    "marginal_s": 2.6915265885499123e-06,
+    "scaling_suspect": false,
+    "inner": 1427,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 40960.0,
+    "bytes": 49152.0,
+    "gbps": 17.445927655531147,
+    "gflops": 14.538273046275956,
+    "ideal_s": 4.4162184229827325e-07,
+    "bound": "memory",
+    "pct_of_roofline": 15.674850894852824
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "decode",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0045680999755859375,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0045680999755859375
+   },
+   "memory": {
+    "peak_extra_bytes": 32768,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 4.301459190805158e-06,
+    "min_s": 4.264656555346282e-06,
+    "max_s": 4.34136108354827e-06,
+    "latency_s": 0.00014387501869350672,
+    "marginal_s": 4.024937323656333e-06,
+    "scaling_suspect": false,
+    "inner": 1936,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 40960.0,
+    "bytes": 49152.0,
+    "gbps": 11.42682002076593,
+    "gflops": 9.522350017304943,
+    "ideal_s": 4.4162184229827325e-07,
+    "bound": "memory",
+    "pct_of_roofline": 10.266791400515633
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "decode",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0045680999755859375,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0045680999755859375
+   },
+   "timing": {
+    "median_s": 1.1014072489165249e-05,
+    "min_s": 1.020692670533719e-05,
+    "max_s": 1.1224258626631693e-05,
+    "latency_s": 0.0004157919902354479,
+    "marginal_s": 1.0509559814128148e-05,
+    "scaling_suspect": false,
+    "inner": 1214,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 40960.0,
+    "bytes": 49152.0,
+    "gbps": 4.462654485736475,
+    "gflops": 3.718878738113729,
+    "ideal_s": 4.4162184229827325e-07,
+    "bound": "memory",
+    "pct_of_roofline": 4.009614452172028
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "decode",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0038003921508789062,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0038003921508789062
+   },
+   "timing": {
+    "median_s": 7.914933189749718e-05,
+    "min_s": 7.695766398683191e-05,
+    "max_s": 8.497383585199714e-05,
+    "latency_s": 0.00023674999829381704,
+    "marginal_s": 7.615114891644013e-05,
+    "scaling_suspect": false,
+    "inner": 250,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 40960.0,
+    "bytes": 49152.0,
+    "gbps": 0.6210033467326622,
+    "gflops": 0.5175027889438851,
+    "ideal_s": 4.4162184229827325e-07,
+    "bound": "memory",
+    "pct_of_roofline": 0.5579602906442701
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "decode",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "decode",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "decode",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "prefill",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.022096633911132812,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.022096633911132812
+   },
+   "memory": {
+    "peak_extra_bytes": 33554432,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.0011756916685650746,
+    "min_s": 0.0011556999990716577,
+    "max_s": 0.005457325000315904,
+    "latency_s": 0.0015312910545617342,
+    "marginal_s": 0.0011347395872386794,
+    "scaling_suspect": false,
+    "inner": 15,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 100663296.0,
+    "gbps": 85.62048936083643,
+    "gflops": 71.35040780069703,
+    "ideal_s": 0.0009044415330268636,
+    "bound": "memory",
+    "pct_of_roofline": 76.92846323651588
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "prefill",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0077972412109375,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0077972412109375
+   },
+   "memory": {
+    "peak_extra_bytes": 33554432,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.001043727943290244,
+    "min_s": 0.0010386494755306665,
+    "max_s": 0.0013036176439045982,
+    "latency_s": 0.0013054999290034175,
+    "marginal_s": 0.0010326955413732391,
+    "scaling_suspect": false,
+    "inner": 17,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 100663296.0,
+    "gbps": 96.44591451932331,
+    "gflops": 80.37159543276942,
+    "ideal_s": 0.0009044415330268636,
+    "bound": "memory",
+    "pct_of_roofline": 86.65491221550566
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "prefill",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.013658523559570312,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.013658523559570312
+   },
+   "memory": {
+    "peak_extra_bytes": 67108864,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.0017145568272098899,
+    "min_s": 0.0016861553621393714,
+    "max_s": 0.0017947272757406938,
+    "latency_s": 0.001917709014378488,
+    "marginal_s": 0.0016709398995671007,
+    "scaling_suspect": false,
+    "inner": 11,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 100663296.0,
+    "gbps": 58.710970906581196,
+    "gflops": 48.92580908881766,
+    "ideal_s": 0.0009044415330268636,
+    "bound": "memory",
+    "pct_of_roofline": 52.750746937835096
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "prefill",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.013658523559570312,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.013658523559570312
+   },
+   "timing": {
+    "median_s": 0.0010202638934262926,
+    "min_s": 0.0010070948887409435,
+    "max_s": 0.0010348541675032014,
+    "latency_s": 0.0012909999350085855,
+    "marginal_s": 0.0010065535732012773,
+    "scaling_suspect": false,
+    "inner": 18,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 100663296.0,
+    "gbps": 98.66397963172875,
+    "gflops": 82.21998302644063,
+    "ideal_s": 0.0009044415330268636,
+    "bound": "memory",
+    "pct_of_roofline": 88.64780365690787
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "prefill",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0077972412109375,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0077972412109375
+   },
+   "timing": {
+    "median_s": 0.0010423602892414613,
+    "min_s": 0.0010366005316267118,
+    "max_s": 0.0010682279449504089,
+    "latency_s": 0.0013638329692184925,
+    "marginal_s": 0.0010224903772513454,
+    "scaling_suspect": false,
+    "inner": 17,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 100663296.0,
+    "gbps": 96.57245871602989,
+    "gflops": 80.47704893002492,
+    "ideal_s": 0.0009044415330268636,
+    "bound": "memory",
+    "pct_of_roofline": 86.76860989063935
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "prefill",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "prefill",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "prefill",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "gemv",
+   "config": "up",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009760856628417969,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009760856628417969
+   },
+   "memory": {
+    "peak_extra_bytes": 16384,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.0003461738837918696,
+    "min_s": 0.00034335817326791584,
+    "max_s": 0.00034918348179557,
+    "latency_s": 0.0006689580623060465,
+    "marginal_s": 0.00034060471882231726,
+    "scaling_suspect": false,
+    "inner": 52,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 96.98857589206894,
+    "gflops": 96.92941487224945,
+    "ideal_s": 0.00030166452010991216,
+    "bound": "memory",
+    "pct_of_roofline": 87.14248365751419
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "up",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "gemv",
+   "config": "up",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009760856628417969,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009760856628417969
+   },
+   "memory": {
+    "peak_extra_bytes": 16384,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.00036090931298174693,
+    "min_s": 0.00034723529482589047,
+    "max_s": 0.0003714517863722993,
+    "latency_s": 0.0005671249236911535,
+    "marginal_s": 0.0003577414601563643,
+    "scaling_suspect": false,
+    "inner": 51,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 93.02866618379022,
+    "gflops": 92.97192062676704,
+    "ideal_s": 0.00030166452010991216,
+    "bound": "memory",
+    "pct_of_roofline": 83.58457630744732
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "up",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009760856628417969,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009760856628417969
+   },
+   "timing": {
+    "median_s": 0.000303960416931659,
+    "min_s": 0.00030177846589746573,
+    "max_s": 0.0003089694345059494,
+    "latency_s": 0.0005231670802459121,
+    "marginal_s": 0.0003001666653694378,
+    "scaling_suspect": false,
+    "inner": 60,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 110.45817195187234,
+    "gflops": 110.3907947578063,
+    "ideal_s": 0.00030166452010991216,
+    "bound": "memory",
+    "pct_of_roofline": 99.2446724330349
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "up",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0013089179992675781,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0013089179992675781
+   },
+   "timing": {
+    "median_s": 0.00043941665690664836,
+    "min_s": 0.00042394919479947263,
+    "max_s": 0.00046103658359043483,
+    "latency_s": 0.0006880840519443154,
+    "marginal_s": 0.00043124996591359377,
+    "scaling_suspect": false,
+    "inner": 41,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 76.40791825315989,
+    "gflops": 76.36131100767183,
+    "ideal_s": 0.00030166452010991216,
+    "bound": "memory",
+    "pct_of_roofline": 68.65113449124418
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "up",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009760856628417969,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009760856628417969
+   },
+   "timing": {
+    "median_s": 0.00038685502173999947,
+    "min_s": 0.00037960677097241086,
+    "max_s": 0.0003924409587246676,
+    "latency_s": 0.000653750030323863,
+    "marginal_s": 0.0003835486131720245,
+    "scaling_suspect": false,
+    "inner": 48,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 86.78939166664169,
+    "gflops": 86.73645193767582,
+    "ideal_s": 0.00030166452010991216,
+    "bound": "memory",
+    "pct_of_roofline": 77.9787008458836
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "up",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "gemv",
+   "config": "up",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009760856628417969,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009760856628417969
+   },
+   "timing": {
+    "median_s": 0.0003671631881540331,
+    "min_s": 0.00035963629246301326,
+    "max_s": 0.00037091406314478564,
+    "latency_s": 0.0007005420047789812,
+    "marginal_s": 0.00036164466615041927,
+    "scaling_suspect": false,
+    "inner": 48,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 91.4441128175262,
+    "gflops": 91.38833380519392,
+    "ideal_s": 0.00030166452010991216,
+    "bound": "memory",
+    "pct_of_roofline": 82.16088372763481
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "down",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009713172912597656,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009713172912597656
+   },
+   "memory": {
+    "peak_extra_bytes": 4096,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.0003496706732011472,
+    "min_s": 0.00034562178860561777,
+    "max_s": 0.00035647757781239657,
+    "latency_s": 0.0006639590719714761,
+    "marginal_s": 0.0003414722308755303,
+    "scaling_suspect": false,
+    "inner": 52,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 96.01866720085535,
+    "gflops": 95.96009780522228,
+    "ideal_s": 0.00030166452010991216,
+    "bound": "memory",
+    "pct_of_roofline": 86.27103821668807
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "down",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "gemv",
+   "config": "down",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009713172912597656,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009713172912597656
+   },
+   "memory": {
+    "peak_extra_bytes": 4096,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.00035433082142844797,
+    "min_s": 0.0003512183390557766,
+    "max_s": 0.00035643165931105615,
+    "latency_s": 0.0005639999872073531,
+    "marginal_s": 0.0003483223446987961,
+    "scaling_suspect": false,
+    "inner": 50,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 94.75583259916884,
+    "gflops": 94.69803350645249,
+    "ideal_s": 0.00030166452010991216,
+    "bound": "memory",
+    "pct_of_roofline": 85.13640413605086
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "down",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009713172912597656,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009713172912597656
+   },
+   "timing": {
+    "median_s": 0.0003086818170479753,
+    "min_s": 0.0003073992546309124,
+    "max_s": 0.0003125083272938024,
+    "latency_s": 0.0005628750659525394,
+    "marginal_s": 0.0003002331414747806,
+    "scaling_suspect": false,
+    "inner": 55,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 108.76867423254086,
+    "gflops": 108.70232759704462,
+    "ideal_s": 0.00030166452010991216,
+    "bound": "memory",
+    "pct_of_roofline": 97.72668924746789
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "down",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.001275777816772461,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.001275777816772461
+   },
+   "timing": {
+    "median_s": 0.00036036383031254137,
+    "min_s": 0.0003571138297003217,
+    "max_s": 0.000370550804158173,
+    "latency_s": 0.0007767500355839729,
+    "marginal_s": 0.0003544045837535974,
+    "scaling_suspect": false,
+    "inner": 41,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 93.16948366011285,
+    "gflops": 93.11265220734957,
+    "ideal_s": 0.00030166452010991216,
+    "bound": "memory",
+    "pct_of_roofline": 83.7110982665159
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "down",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009713172912597656,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009713172912597656
+   },
+   "timing": {
+    "median_s": 0.0004040888872825437,
+    "min_s": 0.00040192777911822003,
+    "max_s": 0.0004047916658843557,
+    "latency_s": 0.0007289169589057565,
+    "marginal_s": 0.000398848027757862,
+    "scaling_suspect": false,
+    "inner": 45,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 83.08793697789572,
+    "gflops": 83.03725505952443,
+    "ideal_s": 0.00030166452010991216,
+    "bound": "memory",
+    "pct_of_roofline": 74.65301066272202
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "down",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "gemv",
+   "config": "down",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009713172912597656,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009713172912597656
+   },
+   "timing": {
+    "median_s": 0.0003708894769458667,
+    "min_s": 0.00036448550046138143,
+    "max_s": 0.00038007245672380793,
+    "latency_s": 0.000822416041046381,
+    "marginal_s": 0.0003636380857122796,
+    "scaling_suspect": false,
+    "inner": 46,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 90.52538313159108,
+    "gflops": 90.47016452531342,
+    "ideal_s": 0.00030166452010991216,
+    "bound": "memory",
+    "pct_of_roofline": 81.33542169867
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019245147705078125,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019245147705078125
+   },
+   "memory": {
+    "peak_extra_bytes": 262144,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.005458027667676409,
+    "min_s": 0.005196416672940056,
+    "max_s": 0.005584541669425865,
+    "latency_s": 0.005690000019967556,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 525597184.0,
+    "gbps": 96.29800653314702,
+    "gflops": 96.25025888218816,
+    "ideal_s": 0.00472239576629363,
+    "bound": "memory",
+    "pct_of_roofline": 86.52201956140043
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019245147705078125,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019245147705078125
+   },
+   "memory": {
+    "peak_extra_bytes": 256512,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.005162277996229629,
+    "min_s": 0.005056944636938472,
+    "max_s": 0.00553873631482323,
+    "latency_s": 0.005265583051368594,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 525597184.0,
+    "gbps": 101.8149709070066,
+    "gflops": 101.7644877675495,
+    "ideal_s": 0.00472239576629363,
+    "bound": "memory",
+    "pct_of_roofline": 91.4789124053901
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019245147705078125,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019245147705078125
+   },
+   "timing": {
+    "median_s": 0.00472239576629363,
+    "min_s": 0.0047131667379289865,
+    "max_s": 0.004900176980299875,
+    "latency_s": 0.0049544579815119505,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 4,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 525597184.0,
+    "gbps": 111.29884279320254,
+    "gflops": 111.24365724482897,
+    "ideal_s": 0.00472239576629363,
+    "bound": "memory",
+    "pct_of_roofline": 100.0
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019245147705078125,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019245147705078125
+   },
+   "timing": {
+    "median_s": 0.006116680645694335,
+    "min_s": 0.006105749984271824,
+    "max_s": 0.006142791671057542,
+    "latency_s": 0.006350000039674342,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 525597184.0,
+    "gbps": 85.92849855092227,
+    "gflops": 85.88589243576023,
+    "ideal_s": 0.00472239576629363,
+    "bound": "memory",
+    "pct_of_roofline": 77.20520393062907
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019245147705078125,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019245147705078125
+   },
+   "timing": {
+    "median_s": 0.005801625006521742,
+    "min_s": 0.005780555695916216,
+    "max_s": 0.005818416636126737,
+    "latency_s": 0.005997583037242293,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 525597184.0,
+    "gbps": 90.59482186614336,
+    "gflops": 90.54990203769752,
+    "ideal_s": 0.00472239576629363,
+    "bound": "memory",
+    "pct_of_roofline": 81.39781114748152
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "8 rows x 32 lanes per threadgroup, scalar fp16 loads",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019245147705078125,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019245147705078125
+   },
+   "timing": {
+    "median_s": 0.005751097341999412,
+    "min_s": 0.0057301250053569674,
+    "max_s": 0.0057819999832039075,
+    "latency_s": 0.005941082956269383,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 525597184.0,
+    "gbps": 91.39076470878724,
+    "gflops": 91.34545022626288,
+    "ideal_s": 0.00472239576629363,
+    "bound": "memory",
+    "pct_of_roofline": 82.11295141549202
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019402503967285156,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019402503967285156
+   },
+   "memory": {
+    "peak_extra_bytes": 8388608,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.0046409270144067705,
+    "min_s": 0.004620124993380159,
+    "max_s": 0.004657301993574947,
+    "latency_s": 0.0048377919010818005,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 4,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 34553856,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 17179869184.0,
+    "bytes": 44040192.0,
+    "gbps": 9.489524800387205,
+    "gflops": 3701.8184364177137,
+    "ideal_s": 0.00461154174990952,
+    "bound": "compute",
+    "pct_of_roofline": 99.36682338666327
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019402503967285156,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019402503967285156
+   },
+   "memory": {
+    "peak_extra_bytes": 8388608,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.004842791667518516,
+    "min_s": 0.004839555321571727,
+    "max_s": 0.00484663899987936,
+    "latency_s": 0.005021917051635683,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 17179869184.0,
+    "bytes": 44040192.0,
+    "gbps": 9.093967906029404,
+    "gflops": 3547.513575532994,
+    "ideal_s": 0.00461154174990952,
+    "bound": "compute",
+    "pct_of_roofline": 95.22486339521828
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019402503967285156,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019402503967285156
+   },
+   "timing": {
+    "median_s": 0.004860777679520349,
+    "min_s": 0.004857916695376237,
+    "max_s": 0.004864860985738535,
+    "latency_s": 0.005037833005189896,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 17179869184.0,
+    "bytes": 44040192.0,
+    "gbps": 9.06031810209139,
+    "gflops": 3534.3869472539363,
+    "ideal_s": 0.00461154174990952,
+    "bound": "compute",
+    "pct_of_roofline": 94.87250917356452
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019402503967285156,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019402503967285156
+   },
+   "timing": {
+    "median_s": 0.00461154174990952,
+    "min_s": 0.004610166739439592,
+    "max_s": 0.004624239489203319,
+    "latency_s": 0.004925791989080608,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 4,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 17179869184.0,
+    "bytes": 44040192.0,
+    "gbps": 9.549993123419968,
+    "gflops": 3725.4068412883985,
+    "ideal_s": 0.00461154174990952,
+    "bound": "compute",
+    "pct_of_roofline": 100.0
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "up",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.000957489013671875,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.000957489013671875
+   },
+   "memory": {
+    "peak_extra_bytes": 32772,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 9.452868852496683e-05,
+    "min_s": 9.274276595250397e-05,
+    "max_s": 9.600200040633986e-05,
+    "latency_s": 0.00033662503119558096,
+    "marginal_s": 9.201752347132516e-05,
+    "scaling_suspect": false,
+    "inner": 167,
+    "reps": 10,
+    "input_copies": 29,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 9457664.0,
+    "gbps": 100.05072690183415,
+    "gflops": 354.96559323509115,
+    "ideal_s": 8.497540282222607e-05,
+    "bound": "memory",
+    "pct_of_roofline": 89.89377103204225
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "up",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "up",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "naive: dequantize then matmul (no fused kernel for this format)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.001560211181640625,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.001560211181640625
+   },
+   "memory": {
+    "peak_extra_bytes": 134217728,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.009476208535488695,
+    "min_s": 0.009439249988645315,
+    "max_s": 0.009510124975349754,
+    "latency_s": 0.009637458017095923,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 2,
+    "reps": 10,
+    "input_copies": 29,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 9457664.0,
+    "gbps": 0.998043042698011,
+    "gflops": 3.5409132116856243,
+    "ideal_s": 8.497540282222607e-05,
+    "bound": "memory",
+    "pct_of_roofline": 0.8967236474797969
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "up",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "naive: dequantize then matmul, compiled",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.000957489013671875,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.000957489013671875
+   },
+   "timing": {
+    "median_s": 0.00038667708334590617,
+    "min_s": 0.0003860920211688305,
+    "max_s": 0.0003889548558314952,
+    "latency_s": 0.0006690409500151873,
+    "marginal_s": 0.0003805821664476146,
+    "scaling_suspect": false,
+    "inner": 48,
+    "reps": 10,
+    "input_copies": 29,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 9457664.0,
+    "gbps": 24.458816949179127,
+    "gflops": 86.77636572008463,
+    "ideal_s": 8.497540282222607e-05,
+    "bound": "memory",
+    "pct_of_roofline": 21.97580526027978
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "up",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "naive: dequantize then matmul (tinygrad fuses what it can)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0014209747314453125,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0014209747314453125
+   },
+   "timing": {
+    "median_s": 0.00031847763090842853,
+    "min_s": 0.00031324459188100364,
+    "max_s": 0.0003296874993894663,
+    "latency_s": 0.0004547080025076866,
+    "marginal_s": 0.0003114857813116254,
+    "scaling_suspect": false,
+    "inner": 54,
+    "reps": 10,
+    "input_copies": 29,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 9457664.0,
+    "gbps": 29.696478126337702,
+    "gflops": 105.35883447854415,
+    "ideal_s": 8.497540282222607e-05,
+    "bound": "memory",
+    "pct_of_roofline": 26.681749226732645
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "up",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "up",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "up",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "down",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009698867797851562,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009698867797851562
+   },
+   "memory": {
+    "peak_extra_bytes": 8196,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 9.699472691863775e-05,
+    "min_s": 9.669166601573428e-05,
+    "max_s": 9.80169465765357e-05,
+    "latency_s": 0.0003279169322922826,
+    "marginal_s": 9.51696286159279e-05,
+    "scaling_suspect": false,
+    "inner": 150,
+    "reps": 10,
+    "input_copies": 29,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 9457664.0,
+    "gbps": 97.50699136390567,
+    "gflops": 345.9407852980144,
+    "ideal_s": 8.497540282222607e-05,
+    "bound": "memory",
+    "pct_of_roofline": 87.60827059547901
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "down",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "down",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "naive: dequantize then matmul (no fused kernel for this format)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0015201568603515625,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0015201568603515625
+   },
+   "memory": {
+    "peak_extra_bytes": 134217728,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.009443354501854628,
+    "min_s": 0.009424666524864733,
+    "max_s": 0.009500187472440302,
+    "latency_s": 0.009629125008359551,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 2,
+    "reps": 10,
+    "input_copies": 29,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 9457664.0,
+    "gbps": 1.0015152982070685,
+    "gflops": 3.5532322749728475,
+    "ideal_s": 8.497540282222607e-05,
+    "bound": "memory",
+    "pct_of_roofline": 0.8998434063397421
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "down",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "naive: dequantize then matmul, compiled",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009698867797851562,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009698867797851562
+   },
+   "timing": {
+    "median_s": 0.0002525656305457631,
+    "min_s": 0.00025121232794521195,
+    "max_s": 0.0002565502319867684,
+    "latency_s": 0.0004724160535261035,
+    "marginal_s": 0.00024938861924138936,
+    "scaling_suspect": false,
+    "inner": 73,
+    "reps": 10,
+    "input_copies": 29,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 9457664.0,
+    "gbps": 37.44636188052649,
+    "gflops": 132.85430771991034,
+    "ideal_s": 8.497540282222607e-05,
+    "bound": "memory",
+    "pct_of_roofline": 33.64487980356026
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "down",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "naive: dequantize then matmul (tinygrad fuses what it can)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0011508464813232422,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0011508464813232422
+   },
+   "timing": {
+    "median_s": 0.00013708452976201303,
+    "min_s": 0.0001358132979546029,
+    "max_s": 0.0001535753175490894,
+    "latency_s": 0.0004538340726867318,
+    "marginal_s": 0.00013436324512347198,
+    "scaling_suspect": false,
+    "inner": 104,
+    "reps": 10,
+    "input_copies": 29,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 9457664.0,
+    "gbps": 68.99147567139102,
+    "gflops": 244.7718357297684,
+    "ideal_s": 8.497540282222607e-05,
+    "bound": "memory",
+    "pct_of_roofline": 61.98759478531128
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "down",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "down",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "down",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "lm_head",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009765625,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009765625
+   },
+   "memory": {
+    "peak_extra_bytes": 524292,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.0016180454562841492,
+    "min_s": 0.001606859817084941,
+    "max_s": 0.0016389886361800811,
+    "latency_s": 0.0018835420487448573,
+    "marginal_s": 0.00159099077184995,
+    "scaling_suspect": false,
+    "inner": 11,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 148011520.0,
+    "gbps": 91.4755017698386,
+    "gflops": 324.6735584341608,
+    "ideal_s": 0.001329856773758295,
+    "bound": "memory",
+    "pct_of_roofline": 82.18908613434871
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "lm_head",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "lm_head",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "naive: dequantize then matmul (no fused kernel for this format)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.001966238021850586,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.001966238021850586
+   },
+   "memory": {
+    "peak_extra_bytes": 2113929216,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.14693391707260162,
+    "min_s": 0.14400758408010006,
+    "max_s": 0.14819929201621562,
+    "latency_s": 0.14449362503364682,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 148011520.0,
+    "gbps": 1.0073339290809618,
+    "gflops": 3.5753254692068515,
+    "ideal_s": 0.001329856773758295,
+    "bound": "memory",
+    "pct_of_roofline": 0.9050713410853932
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "lm_head",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "naive: dequantize then matmul, compiled",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009765625,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009765625
+   },
+   "timing": {
+    "median_s": 0.005787708330899477,
+    "min_s": 0.005772347018743555,
+    "max_s": 0.005801083326029281,
+    "latency_s": 0.005983916926197708,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 148011520.0,
+    "gbps": 25.57342414955408,
+    "gflops": 90.76763132574038,
+    "ideal_s": 0.001329856773758295,
+    "bound": "memory",
+    "pct_of_roofline": 22.977259698081916
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "lm_head",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "naive: dequantize then matmul (tinygrad fuses what it can)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0016384124755859375,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0016384124755859375
+   },
+   "timing": {
+    "median_s": 0.008604041475336999,
+    "min_s": 0.008580978959798813,
+    "max_s": 0.008732687507290393,
+    "latency_s": 0.008690541959367692,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 2,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 148011520.0,
+    "gbps": 17.202557707824482,
+    "gflops": 61.056955328010424,
+    "ideal_s": 0.001329856773758295,
+    "bound": "memory",
+    "pct_of_roofline": 15.456187392520768
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "lm_head",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "lm_head",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "lm_head",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S1024",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 6.102025508880615e-05,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 6.102025508880615e-05
+   },
+   "memory": {
+    "peak_extra_bytes": 4096,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 2.7189404352818335e-05,
+    "min_s": 2.649319106635542e-05,
+    "max_s": 3.378566482215294e-05,
+    "latency_s": 0.00024812493938952684,
+    "marginal_s": 2.6237390973223753e-05,
+    "scaling_suspect": false,
+    "inner": 361,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8388608.0,
+    "bytes": 2105344.0,
+    "gbps": 77.43251645679281,
+    "gflops": 308.5248904737582,
+    "ideal_s": 1.8916135578442705e-05,
+    "bound": "memory",
+    "pct_of_roofline": 69.57171747119183
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S1024",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S1024",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 7.447600364685059e-05,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 7.447600364685059e-05
+   },
+   "memory": {
+    "peak_extra_bytes": 135168,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 5.67828013614507e-05,
+    "min_s": 5.62133578788357e-05,
+    "max_s": 5.721793623958179e-05,
+    "latency_s": 0.00025304092559963465,
+    "marginal_s": 5.640801896762876e-05,
+    "scaling_suspect": false,
+    "inner": 282,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8388608.0,
+    "bytes": 2105344.0,
+    "gbps": 37.07714218955914,
+    "gflops": 147.7314926152084,
+    "ideal_s": 1.8916135578442705e-05,
+    "bound": "memory",
+    "pct_of_roofline": 33.31314257997262
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S1024",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 7.447600364685059e-05,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 7.447600364685059e-05
+   },
+   "timing": {
+    "median_s": 6.559471100434123e-05,
+    "min_s": 6.489675486437886e-05,
+    "max_s": 6.605070280696613e-05,
+    "latency_s": 0.00026579201221466064,
+    "marginal_s": 6.514237969516114e-05,
+    "scaling_suspect": false,
+    "inner": 249,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8388608.0,
+    "bytes": 2105344.0,
+    "gbps": 32.0962462943188,
+    "gflops": 127.88543270576831,
+    "ideal_s": 1.8916135578442705e-05,
+    "bound": "memory",
+    "pct_of_roofline": 28.83789758169799
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S1024",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 6.102025508880615e-05,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 6.102025508880615e-05
+   },
+   "timing": {
+    "median_s": 0.00010987592266759326,
+    "min_s": 0.0001067214533532275,
+    "max_s": 0.00011481538167974567,
+    "latency_s": 0.0003599999472498894,
+    "marginal_s": 0.00011009436018545838,
+    "scaling_suspect": false,
+    "inner": 181,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8388608.0,
+    "bytes": 2105344.0,
+    "gbps": 19.161104169921558,
+    "gflops": 76.34618937743065,
+    "ideal_s": 1.8916135578442705e-05,
+    "bound": "memory",
+    "pct_of_roofline": 17.215906013976817
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S1024",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S1024",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S1024",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S8192",
+   "backend": "mlx_ops",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 2.3093074560165405e-05,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.3093074560165405e-05
+   },
+   "memory": {
+    "peak_extra_bytes": 282624,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.00016893084477825264,
+    "min_s": 0.00016764175271634588,
+    "max_s": 0.0001711108248930463,
+    "latency_s": 0.00043516606092453003,
+    "marginal_s": 0.00016539154593411782,
+    "scaling_suspect": false,
+    "inner": 97,
+    "reps": 10,
+    "input_copies": 16,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 67108864.0,
+    "bytes": 16785408.0,
+    "gbps": 99.36260025238963,
+    "gflops": 397.25642814425373,
+    "ideal_s": 0.0001508138591448603,
+    "bound": "memory",
+    "pct_of_roofline": 89.27550166627438
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S8192",
+   "backend": "mlx_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S8192",
+   "backend": "torch_mps",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 2.3011118173599243e-05,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.3011118173599243e-05
+   },
+   "memory": {
+    "peak_extra_bytes": 135168,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.00024621790539271926,
+    "min_s": 0.0002454172306996141,
+    "max_s": 0.0002521311886281379,
+    "latency_s": 0.0004729999927803874,
+    "marginal_s": 0.0002422217325407213,
+    "scaling_suspect": false,
+    "inner": 74,
+    "reps": 10,
+    "input_copies": 16,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 67108864.0,
+    "bytes": 16785408.0,
+    "gbps": 68.17297861919164,
+    "gflops": 272.55882911098973,
+    "ideal_s": 0.0001508138591448603,
+    "bound": "memory",
+    "pct_of_roofline": 61.25218996738323
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S8192",
+   "backend": "torch_compile",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 2.3011118173599243e-05,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.3011118173599243e-05
+   },
+   "timing": {
+    "median_s": 0.0002579560144416367,
+    "min_s": 0.00025368576461914927,
+    "max_s": 0.0002767806662531156,
+    "latency_s": 0.0004910839488729835,
+    "marginal_s": 0.00024537807459839515,
+    "scaling_suspect": false,
+    "inner": 72,
+    "reps": 10,
+    "input_copies": 16,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 67108864.0,
+    "bytes": 16785408.0,
+    "gbps": 65.07081463610436,
+    "gflops": 260.15622913565977,
+    "ideal_s": 0.0001508138591448603,
+    "bound": "memory",
+    "pct_of_roofline": 58.46495165902883
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S8192",
+   "backend": "tinygrad",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 1.5135854482650757e-05,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.5135854482650757e-05
+   },
+   "timing": {
+    "median_s": 0.0015317690029571002,
+    "min_s": 0.001511935546824878,
+    "max_s": 0.0015561893709342587,
+    "latency_s": 0.0018292090389877558,
+    "marginal_s": 0.0014919166634273198,
+    "scaling_suspect": false,
+    "inner": 11,
+    "reps": 10,
+    "input_copies": 16,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 67108864.0,
+    "bytes": 16785408.0,
+    "gbps": 10.95818492709772,
+    "gflops": 43.81134744889435,
+    "ideal_s": 0.0001508138591448603,
+    "bound": "memory",
+    "pct_of_roofline": 9.845731233215464
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S8192",
+   "backend": "tilelang",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S8192",
+   "backend": "mojo",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S8192",
+   "backend": "numba_metal",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "softmax_bwd",
+   "config": "train",
+   "backend": "mlx_ops",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 5.960464477539063e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 5.960464477539063e-08
+   },
+   "memory": {
+    "peak_extra_bytes": 134234112,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.004856027662754059,
+    "min_s": 0.0048322780057787895,
+    "max_s": 0.01213858334813267,
+    "latency_s": 0.004976750002242625,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 67108864.0,
+    "bytes": 201326592.0,
+    "gbps": 41.45911143467811,
+    "gflops": 13.819703811559368,
+    "ideal_s": 0.0018088830660537272,
+    "bound": "memory",
+    "pct_of_roofline": 37.25026280076488
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax_bwd",
+   "config": "train",
+   "backend": "mlx_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 5.960464477539063e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 5.960464477539063e-08
+   },
+   "memory": {
+    "peak_extra_bytes": 67108864,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.0021610156254610047,
+    "min_s": 0.002152526009012945,
+    "max_s": 0.004141640631132759,
+    "latency_s": 0.0023951249895617366,
+    "marginal_s": 0.0021221944868254163,
+    "scaling_suspect": false,
+    "inner": 8,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 67108864.0,
+    "bytes": 201326592.0,
+    "gbps": 93.16295061820826,
+    "gflops": 31.054316872736084,
+    "ideal_s": 0.0018088830660537272,
+    "bound": "memory",
+    "pct_of_roofline": 83.70522844636268
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax_bwd",
+   "config": "train",
+   "backend": "torch_mps",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 5.960464477539063e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 5.960464477539063e-08
+   },
+   "memory": {
+    "peak_extra_bytes": 67108864,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.0034643415827304127,
+    "min_s": 0.003433083393611014,
+    "max_s": 0.003491066605783999,
+    "latency_s": 0.0036585000343620777,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 5,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 67108864.0,
+    "bytes": 201326592.0,
+    "gbps": 58.11395533385161,
+    "gflops": 19.371318444617202,
+    "ideal_s": 0.0018088830660537272,
+    "bound": "memory",
+    "pct_of_roofline": 52.21433922887189
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax_bwd",
+   "config": "train",
+   "backend": "torch_compile",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 5.960464477539063e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 5.960464477539063e-08
+   },
+   "timing": {
+    "median_s": 0.0020194676601224476,
+    "min_s": 0.002013884213132163,
+    "max_s": 0.002079041674733162,
+    "latency_s": 0.002330209012143314,
+    "marginal_s": 0.00198059540707618,
+    "scaling_suspect": false,
+    "inner": 9,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 67108864.0,
+    "bytes": 201326592.0,
+    "gbps": 99.69290223136964,
+    "gflops": 33.23096741045655,
+    "ideal_s": 0.0018088830660537272,
+    "bound": "memory",
+    "pct_of_roofline": 89.57227202856262
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax_bwd",
+   "config": "train",
+   "backend": "tinygrad",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 2.682209014892578e-07,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.682209014892578e-07
+   },
+   "timing": {
+    "median_s": 0.0038794167630840093,
+    "min_s": 0.0038567292504012585,
+    "max_s": 0.004014739504782483,
+    "latency_s": 0.004054290940985084,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 4,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 67108864.0,
+    "bytes": 201326592.0,
+    "gbps": 51.89609786599777,
+    "gflops": 17.29869928866592,
+    "ideal_s": 0.0018088830660537272,
+    "bound": "memory",
+    "pct_of_roofline": 46.62770659927046
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax_bwd",
+   "config": "train",
+   "backend": "tilelang",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "softmax_bwd",
+   "config": "train",
+   "backend": "mojo",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "softmax_bwd",
+   "config": "train",
+   "backend": "numba_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "rmsnorm_bwd",
+   "config": "train",
+   "backend": "mlx_ops",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "mx.vjp of mx.fast.rms_norm (forward output unused, so lazily never computed)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.001,
+      "atol": 0.0001,
+      "passed": true
+     },
+     "dw": {
+      "max_abs_err": 0.00032806396484375,
+      "rtol": 0.001,
+      "atol": 0.0001,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.00032806396484375
+   },
+   "memory": {
+    "peak_extra_bytes": 38019072,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.001142549495853018,
+    "min_s": 0.0011405312470742501,
+    "max_s": 0.0014124661829555407,
+    "latency_s": 0.0014637090498581529,
+    "marginal_s": 0.0011211597496488441,
+    "scaling_suspect": false,
+    "inner": 16,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 100679680.0,
+    "gbps": 88.118440702504,
+    "gflops": 73.42008403528405,
+    "ideal_s": 0.0009045887403076297,
+    "bound": "memory",
+    "pct_of_roofline": 79.1728273996805
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm_bwd",
+   "config": "train",
+   "backend": "mlx_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.001,
+      "atol": 0.0001,
+      "passed": true
+     },
+     "dw": {
+      "max_abs_err": 0.00031280517578125,
+      "rtol": 0.001,
+      "atol": 0.0001,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.00031280517578125
+   },
+   "memory": {
+    "peak_extra_bytes": 34611200,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.0010912109355558641,
+    "min_s": 0.0010897760585066862,
+    "max_s": 0.0013239896288723685,
+    "latency_s": 0.0014212499372661114,
+    "marginal_s": 0.001073392331212138,
+    "scaling_suspect": false,
+    "inner": 16,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 100679680.0,
+    "gbps": 92.26417800579836,
+    "gflops": 76.87430291125915,
+    "ideal_s": 0.0009045887403076297,
+    "bound": "memory",
+    "pct_of_roofline": 82.89769748750099
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm_bwd",
+   "config": "train",
+   "backend": "torch_mps",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "autograd backward of F.rms_norm on a saved graph (backward only)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.001,
+      "atol": 0.0001,
+      "passed": true
+     },
+     "dw": {
+      "max_abs_err": 0.00034332275390625,
+      "rtol": 0.001,
+      "atol": 0.0001,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.00034332275390625
+   },
+   "memory": {
+    "peak_extra_bytes": 167780352,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.010903708986006677,
+    "min_s": 0.01087820902466774,
+    "max_s": 0.010928375064395368,
+    "latency_s": 0.010883959010243416,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 100679680.0,
+    "gbps": 9.233525961597811,
+    "gflops": 7.693352794691749,
+    "ideal_s": 0.0009045887403076297,
+    "bound": "memory",
+    "pct_of_roofline": 8.296156303039064
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm_bwd",
+   "config": "train",
+   "backend": "torch_compile",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "compiled torch.func.vjp; the unused forward output is dead code",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.001,
+      "atol": 0.0001,
+      "passed": true
+     },
+     "dw": {
+      "max_abs_err": 0.00032806396484375,
+      "rtol": 0.001,
+      "atol": 0.0001,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.00032806396484375
+   },
+   "timing": {
+    "median_s": 0.002643986178251604,
+    "min_s": 0.002640722164263328,
+    "max_s": 0.0026491458411328495,
+    "latency_s": 0.002895958023145795,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 6,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 100679680.0,
+    "gbps": 38.0787467151499,
+    "gflops": 31.727125009205448,
+    "ideal_s": 0.0009045887403076297,
+    "bound": "memory",
+    "pct_of_roofline": 34.213066155505004
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm_bwd",
+   "config": "train",
+   "backend": "tinygrad",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "tinygrad Tensor.gradient (lazy; forward output itself not realized)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 1.430511474609375e-06,
+      "rtol": 0.001,
+      "atol": 0.0001,
+      "passed": true
+     },
+     "dw": {
+      "max_abs_err": 0.0003509521484375,
+      "rtol": 0.001,
+      "atol": 0.0001,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0003509521484375
+   },
+   "timing": {
+    "median_s": 0.00568269775249064,
+    "min_s": 0.005099479254567996,
+    "max_s": 0.006229406251804903,
+    "latency_s": 0.0049419169081375,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 4,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 100679680.0,
+    "gbps": 17.71688102818307,
+    "gflops": 14.761664908754652,
+    "ideal_s": 0.0009045887403076297,
+    "bound": "memory",
+    "pct_of_roofline": 15.91829760629381
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm_bwd",
+   "config": "train",
+   "backend": "tilelang",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "rmsnorm_bwd",
+   "config": "train",
+   "backend": "mojo",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "rmsnorm_bwd",
+   "config": "train",
+   "backend": "numba_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V32k",
+   "backend": "mlx_ops",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "mx.value_and_grad (fwd+bwd)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dlogits": {
+      "max_abs_err": 1.4551915228366852e-10,
+      "rtol": 0.001,
+      "atol": 1e-09,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.4551915228366852e-10
+   },
+   "memory": {
+    "peak_extra_bytes": 65540108,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.0019923796644434333,
+    "min_s": 0.0019796111025950974,
+    "max_s": 0.0022769305570464996,
+    "latency_s": 0.0022663749987259507,
+    "marginal_s": 0.001944065559655428,
+    "scaling_suspect": false,
+    "inner": 9,
+    "reps": 10,
+    "input_copies": 5,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 98304000.0,
+    "bytes": 131074052.0,
+    "gbps": 65.78768812951884,
+    "gflops": 49.339993654001184,
+    "ideal_s": 0.001177676682978102,
+    "bound": "memory",
+    "pct_of_roofline": 59.10904954488597
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V32k",
+   "backend": "mlx_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dlogits": {
+      "max_abs_err": 4.3655745685100555e-11,
+      "rtol": 0.001,
+      "atol": 1e-09,
+      "passed": true
+     }
+    },
+    "max_abs_err": 4.3655745685100555e-11
+   },
+   "memory": {
+    "peak_extra_bytes": 65538060,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.001453895839707305,
+    "min_s": 0.0014472083324411262,
+    "max_s": 0.001806541666155681,
+    "latency_s": 0.0017987909959629178,
+    "marginal_s": 0.0014109074577896132,
+    "scaling_suspect": false,
+    "inner": 12,
+    "reps": 10,
+    "input_copies": 5,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 98304000.0,
+    "bytes": 131074052.0,
+    "gbps": 90.15367430062084,
+    "gflops": 67.61419719021298,
+    "ideal_s": 0.001177676682978102,
+    "bound": "memory",
+    "pct_of_roofline": 81.00144802774793
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V32k",
+   "backend": "torch_mps",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "torch.func.vjp of F.cross_entropy (fwd+bwd)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dlogits": {
+      "max_abs_err": 5.820766091346741e-11,
+      "rtol": 0.001,
+      "atol": 1e-09,
+      "passed": true
+     }
+    },
+    "max_abs_err": 5.820766091346741e-11
+   },
+   "memory": {
+    "peak_extra_bytes": 198181632,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.005927236323865752,
+    "min_s": 0.005893013983344038,
+    "max_s": 0.0060003473578641815,
+    "latency_s": 0.006235665990971029,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 5,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 98304000.0,
+    "bytes": 131074052.0,
+    "gbps": 22.113856245656375,
+    "gflops": 16.585132535408338,
+    "ideal_s": 0.001177676682978102,
+    "bound": "memory",
+    "pct_of_roofline": 19.868900422212615
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V32k",
+   "backend": "torch_compile",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dlogits": {
+      "max_abs_err": 5.820766091346741e-11,
+      "rtol": 0.001,
+      "atol": 1e-09,
+      "passed": true
+     }
+    },
+    "max_abs_err": 5.820766091346741e-11
+   },
+   "timing": {
+    "median_s": 0.0017877999925985932,
+    "min_s": 0.0017697583069093525,
+    "max_s": 0.0018051667022518814,
+    "latency_s": 0.0020311250118538737,
+    "marginal_s": 0.0017604843596927822,
+    "scaling_suspect": false,
+    "inner": 10,
+    "reps": 10,
+    "input_copies": 5,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 98304000.0,
+    "bytes": 131074052.0,
+    "gbps": 73.31583652681526,
+    "gflops": 54.98601656056263,
+    "ideal_s": 0.001177676682978102,
+    "bound": "memory",
+    "pct_of_roofline": 65.87295490847004
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V32k",
+   "backend": "tinygrad",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "tinygrad autograd (fwd+bwd)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dlogits": {
+      "max_abs_err": 8.731149137020111e-11,
+      "rtol": 0.001,
+      "atol": 1e-09,
+      "passed": true
+     }
+    },
+    "max_abs_err": 9.5367431640625e-07
+   },
+   "timing": {
+    "median_s": 0.004341937514254823,
+    "min_s": 0.004330937488703057,
+    "max_s": 0.0043931667460128665,
+    "latency_s": 0.004647333058528602,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 4,
+    "reps": 10,
+    "input_copies": 5,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 98304000.0,
+    "bytes": 131074052.0,
+    "gbps": 30.187917621954846,
+    "gflops": 22.640583766409,
+    "ideal_s": 0.001177676682978102,
+    "bound": "memory",
+    "pct_of_roofline": 27.123298737296967
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V32k",
+   "backend": "tilelang",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V32k",
+   "backend": "mojo",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V32k",
+   "backend": "numba_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V128k",
+   "backend": "mlx_ops",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "mx.value_and_grad (fwd+bwd)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dlogits": {
+      "max_abs_err": 7.275957614183426e-11,
+      "rtol": 0.001,
+      "atol": 1e-09,
+      "passed": true
+     }
+    },
+    "max_abs_err": 9.5367431640625e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 262672396,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.008041083463467658,
+    "min_s": 0.008021750021725893,
+    "max_s": 0.009202604473102838,
+    "latency_s": 0.008418707991950214,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 2,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 394002432.0,
+    "bytes": 525338628.0,
+    "gbps": 65.33182131322532,
+    "gflops": 48.99867459280038,
+    "ideal_s": 0.0047200726873333175,
+    "bound": "memory",
+    "pct_of_roofline": 58.69946144418978
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V128k",
+   "backend": "mlx_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dlogits": {
+      "max_abs_err": 2.1827872842550278e-11,
+      "rtol": 0.001,
+      "atol": 1e-09,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.1827872842550278e-11
+   },
+   "memory": {
+    "peak_extra_bytes": 262670348,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.0083507084636949,
+    "min_s": 0.008329958538524806,
+    "max_s": 0.00853179197292775,
+    "latency_s": 0.008472374989651144,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 2,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 394002432.0,
+    "bytes": 525338628.0,
+    "gbps": 62.90946813482168,
+    "gflops": 47.18191680537576,
+    "ideal_s": 0.0047200726873333175,
+    "bound": "memory",
+    "pct_of_roofline": 56.523020865284145
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V128k",
+   "backend": "torch_mps",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "torch.func.vjp of F.cross_entropy (fwd+bwd)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dlogits": {
+      "max_abs_err": 2.1827872842550278e-11,
+      "rtol": 0.001,
+      "atol": 1e-09,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.1827872842550278e-11
+   },
+   "memory": {
+    "peak_extra_bytes": 792724224,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.025277458014898002,
+    "min_s": 0.024957125075161457,
+    "max_s": 0.025787124992348254,
+    "latency_s": 0.025025084032677114,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 181993472,
+    "swap_suspect": true
+   },
+   "metrics": {
+    "flops": 394002432.0,
+    "bytes": 525338628.0,
+    "gbps": 20.782889944486367,
+    "gflops": 15.587106574078108,
+    "ideal_s": 0.0047200726873333175,
+    "bound": "memory",
+    "pct_of_roofline": 18.673051240165865
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V128k",
+   "backend": "torch_compile",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dlogits": {
+      "max_abs_err": 2.9103830456733704e-11,
+      "rtol": 0.001,
+      "atol": 1e-09,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.9103830456733704e-11
+   },
+   "timing": {
+    "median_s": 0.01157029194291681,
+    "min_s": 0.011466832947917283,
+    "max_s": 0.011695584049448371,
+    "latency_s": 0.01158587506506592,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 394002432.0,
+    "bytes": 525338628.0,
+    "gbps": 45.4040944335554,
+    "gflops": 34.05293781210105,
+    "ideal_s": 0.0047200726873333175,
+    "bound": "memory",
+    "pct_of_roofline": 40.79475877203676
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V128k",
+   "backend": "tinygrad",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "tinygrad autograd (fwd+bwd)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dlogits": {
+      "max_abs_err": 3.637978807091713e-11,
+      "rtol": 0.001,
+      "atol": 1e-09,
+      "passed": true
+     }
+    },
+    "max_abs_err": 9.5367431640625e-07
+   },
+   "timing": {
+    "median_s": 0.02036804100498557,
+    "min_s": 0.01930700009688735,
+    "max_s": 0.02253499999642372,
+    "latency_s": 0.01936820801347494,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 394002432.0,
+    "bytes": 525338628.0,
+    "gbps": 25.792300195753274,
+    "gflops": 19.34414958726558,
+    "ideal_s": 0.0047200726873333175,
+    "bound": "memory",
+    "pct_of_roofline": 23.173915872311753
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V128k",
+   "backend": "tilelang",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V128k",
+   "backend": "mojo",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V128k",
+   "backend": "numba_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "adamw_step",
+   "config": "16M",
+   "backend": "mlx_ops",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "p": {
+      "max_abs_err": 4.76837158203125e-07,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     },
+     "m": {
+      "max_abs_err": 4.656612873077393e-10,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     },
+     "v": {
+      "max_abs_err": 9.094947017729282e-13,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 4.76837158203125e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 201326592,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.004852263994204502,
+    "min_s": 0.004258180347581704,
+    "max_s": 0.006099930304723482,
+    "latency_s": 0.005141041008755565,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 251658240.0,
+    "bytes": 469762048.0,
+    "gbps": 96.81296165276237,
+    "gflops": 51.86408659969413,
+    "ideal_s": 0.004220727154125363,
+    "bound": "memory",
+    "pct_of_roofline": 86.98469743539428
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "adamw_step",
+   "config": "16M",
+   "backend": "mlx_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "p": {
+      "max_abs_err": 4.76837158203125e-07,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     },
+     "m": {
+      "max_abs_err": 1.3969838619232178e-09,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     },
+     "v": {
+      "max_abs_err": 3.637978807091713e-11,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 4.76837158203125e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 201326592,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.005071124993264675,
+    "min_s": 0.0047785556719948845,
+    "max_s": 0.01167955567749838,
+    "latency_s": 0.005928540951572359,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 251658240.0,
+    "bytes": 469762048.0,
+    "gbps": 92.63468138212423,
+    "gflops": 49.62572216899512,
+    "ideal_s": 0.004220727154125363,
+    "bound": "memory",
+    "pct_of_roofline": 83.23058807919769
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "adamw_step",
+   "config": "16M",
+   "backend": "torch_mps",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "torch._fused_adamw_ (what AdamW(fused=True) calls)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "p": {
+      "max_abs_err": 4.76837158203125e-07,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     },
+     "m": {
+      "max_abs_err": 1.3969838619232178e-09,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     },
+     "v": {
+      "max_abs_err": 3.637978807091713e-11,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 4.76837158203125e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 0,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.006662062485702336,
+    "min_s": 0.006643708504270762,
+    "max_s": 0.006678396021015942,
+    "latency_s": 0.0068197090877220035,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 2,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 251658240.0,
+    "bytes": 469762048.0,
+    "gbps": 70.51300539557701,
+    "gflops": 37.774824319059114,
+    "ideal_s": 0.004220727154125363,
+    "bound": "memory",
+    "pct_of_roofline": 63.354661761032716
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "adamw_step",
+   "config": "16M",
+   "backend": "torch_compile",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "compiled reference formula (functional)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "p": {
+      "max_abs_err": 4.76837158203125e-07,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     },
+     "m": {
+      "max_abs_err": 4.656612873077393e-10,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     },
+     "v": {
+      "max_abs_err": 9.094947017729282e-13,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 4.76837158203125e-07
+   },
+   "timing": {
+    "median_s": 0.00472506935087343,
+    "min_s": 0.004714778003593286,
+    "max_s": 0.00475330565435191,
+    "latency_s": 0.00498441606760025,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 251658240.0,
+    "bytes": 469762048.0,
+    "gbps": 99.4190800423203,
+    "gflops": 53.26022145124302,
+    "ideal_s": 0.004220727154125363,
+    "bound": "memory",
+    "pct_of_roofline": 89.32624773740433
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "adamw_step",
+   "config": "16M",
+   "backend": "tinygrad",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "p": {
+      "max_abs_err": 4.76837158203125e-07,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     },
+     "m": {
+      "max_abs_err": 4.656612873077393e-10,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     },
+     "v": {
+      "max_abs_err": 9.094947017729282e-13,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 4.76837158203125e-07
+   },
+   "timing": {
+    "median_s": 0.008072541502770036,
+    "min_s": 0.008047333045396954,
+    "max_s": 0.008106666500680149,
+    "latency_s": 0.0080841250019148,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 2,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 251658240.0,
+    "bytes": 469762048.0,
+    "gbps": 58.192583814998585,
+    "gflops": 31.17459847232067,
+    "ideal_s": 0.004220727154125363,
+    "bound": "memory",
+    "pct_of_roofline": 52.28498549901602
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "adamw_step",
+   "config": "16M",
+   "backend": "tilelang",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "adamw_step",
+   "config": "16M",
+   "backend": "mojo",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "adamw_step",
+   "config": "16M",
+   "backend": "numba_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "linear_bwd",
+   "config": "train",
+   "backend": "mlx_ops",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 0.0,
+      "rtol": 0.002,
+      "atol": 0.002,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 0.0,
+      "rtol": 0.002,
+      "atol": 0.002,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0
+   },
+   "memory": {
+    "peak_extra_bytes": 20971520,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.0026303333385537067,
+    "min_s": 0.0026185138267464936,
+    "max_s": 0.0026368124914976456,
+    "latency_s": 0.002916666097007692,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 6,
+    "reps": 10,
+    "input_copies": 11,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8589934592.0,
+    "bytes": 46137344.0,
+    "gbps": 17.540493185311906,
+    "gflops": 3265.7209130471615,
+    "ideal_s": 0.0025915832957252864,
+    "bound": "compute",
+    "pct_of_roofline": 98.52680106127815
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_bwd",
+   "config": "train",
+   "backend": "mlx_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "linear_bwd",
+   "config": "train",
+   "backend": "torch_mps",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 0.0,
+      "rtol": 0.002,
+      "atol": 0.002,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 0.0,
+      "rtol": 0.002,
+      "atol": 0.002,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0
+   },
+   "memory": {
+    "peak_extra_bytes": 20971520,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.002591583295725286,
+    "min_s": 0.002580113143527082,
+    "max_s": 0.0026146191438393934,
+    "latency_s": 0.0027754579205065966,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 7,
+    "reps": 10,
+    "input_copies": 11,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8589934592.0,
+    "bytes": 46137344.0,
+    "gbps": 17.802763305390076,
+    "gflops": 3314.5508408580795,
+    "ideal_s": 0.0025915832957252864,
+    "bound": "compute",
+    "pct_of_roofline": 100.00000000000003
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_bwd",
+   "config": "train",
+   "backend": "torch_compile",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 0.0,
+      "rtol": 0.002,
+      "atol": 0.002,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 0.0,
+      "rtol": 0.002,
+      "atol": 0.002,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0
+   },
+   "timing": {
+    "median_s": 0.0026024761443425503,
+    "min_s": 0.0026002084237656425,
+    "max_s": 0.0026065000066799776,
+    "latency_s": 0.002838292042724788,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 7,
+    "reps": 10,
+    "input_copies": 11,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8589934592.0,
+    "bytes": 46137344.0,
+    "gbps": 17.728248575994318,
+    "gflops": 3300.677553057851,
+    "ideal_s": 0.0025915832957252864,
+    "bound": "compute",
+    "pct_of_roofline": 99.58144290233194
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_bwd",
+   "config": "train",
+   "backend": "tinygrad",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 0.0,
+      "rtol": 0.002,
+      "atol": 0.002,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 0.0,
+      "rtol": 0.002,
+      "atol": 0.002,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0
+   },
+   "timing": {
+    "median_s": 0.003426083344190071,
+    "min_s": 0.003196222164357702,
+    "max_s": 0.0035563403313669064,
+    "latency_s": 0.003119291039183736,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 6,
+    "reps": 10,
+    "input_copies": 11,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8589934592.0,
+    "bytes": 46137344.0,
+    "gbps": 13.46649785336933,
+    "gflops": 2507.217054881853,
+    "ideal_s": 0.0025915832957252864,
+    "bound": "compute",
+    "pct_of_roofline": 75.64273940154071
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_bwd",
+   "config": "train",
+   "backend": "tilelang",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "linear_bwd",
+   "config": "train",
+   "backend": "mojo",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "linear_bwd",
+   "config": "train",
+   "backend": "numba_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V32k",
+   "backend": "mlx_ops",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "naive: mx.value_and_grad of CE(h @ W.T), full [T, V] logits",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 2.546585164964199e-11,
+      "rtol": 0.001,
+      "atol": 5.802520172437653e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 2.3283064365386963e-10,
+      "rtol": 0.001,
+      "atol": 3.330358769744635e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.3283064365386963e-10
+   },
+   "memory": {
+    "peak_extra_bytes": 803225612,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.30354637501295656,
+    "min_s": 0.29705383302643895,
+    "max_s": 0.31902791594620794,
+    "latency_s": 0.31283762492239475,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 805699584000.0,
+    "bytes": 557850628.0,
+    "gbps": 1.8377772687161518,
+    "gflops": 2654.288274619025,
+    "ideal_s": 0.2430795672427877,
+    "bound": "compute",
+    "pct_of_roofline": 80.07987815120906
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V32k",
+   "backend": "mlx_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "fused: chunks of FLCE_CHUNK tokens; MLX matmuls + our CE kernel per chunk; only a [chunk, V] slab of logits is ever live",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 1.0913936421275139e-11,
+      "rtol": 0.001,
+      "atol": 5.802520172437653e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 7.2177499532699585e-09,
+      "rtol": 0.001,
+      "atol": 3.330358769744635e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 7.2177499532699585e-09
+   },
+   "memory": {
+    "peak_extra_bytes": 606609412,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.30083941703196615,
+    "min_s": 0.2961199580458924,
+    "max_s": 0.30416537495329976,
+    "latency_s": 0.3019925830885768,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 805699584000.0,
+    "bytes": 557850628.0,
+    "gbps": 1.8543136185532654,
+    "gflops": 2678.171603804129,
+    "ideal_s": 0.2430795672427877,
+    "bound": "compute",
+    "pct_of_roofline": 80.80043820087543
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V32k",
+   "backend": "torch_mps",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "naive: torch.func.vjp of F.cross_entropy(F.linear(h, W)), full [T, V] logits",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 6.621121428906918e-10,
+      "rtol": 0.001,
+      "atol": 5.802520172437653e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 3.4924596548080444e-10,
+      "rtol": 0.001,
+      "atol": 3.330358769744635e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 6.621121428906918e-10
+   },
+   "memory": {
+    "peak_extra_bytes": 809501440,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.28263062494806945,
+    "min_s": 0.28248399996664375,
+    "max_s": 0.28872754191979766,
+    "latency_s": 0.2825960839400068,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 805699584000.0,
+    "bytes": 557850628.0,
+    "gbps": 1.9737798340236463,
+    "gflops": 2850.715785481631,
+    "ideal_s": 0.2430795672427877,
+    "bound": "compute",
+    "pct_of_roofline": 86.00609622097788
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V32k",
+   "backend": "torch_compile",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "compiled naive version (Inductor may fuse the CE part; logits still materialized)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 6.621121428906918e-10,
+      "rtol": 0.001,
+      "atol": 5.802520172437653e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 3.4924596548080444e-10,
+      "rtol": 0.001,
+      "atol": 3.330358769744635e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 6.621121428906918e-10
+   },
+   "timing": {
+    "median_s": 0.26641929207835346,
+    "min_s": 0.26626954204402864,
+    "max_s": 0.2694263339508325,
+    "latency_s": 0.2664709580130875,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 805699584000.0,
+    "bytes": 557850628.0,
+    "gbps": 2.0938822547277733,
+    "gflops": 3024.1788337274206,
+    "ideal_s": 0.2430795672427877,
+    "bound": "compute",
+    "pct_of_roofline": 91.2394764457592
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V32k",
+   "backend": "tinygrad",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 1.4551915228366852e-11,
+      "rtol": 0.001,
+      "atol": 5.802520172437653e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 2.3283064365386963e-10,
+      "rtol": 0.001,
+      "atol": 3.330358769744635e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.3283064365386963e-10
+   },
+   "timing": {
+    "median_s": 0.6705309581011534,
+    "min_s": 0.6605015000095591,
+    "max_s": 0.7180751669220626,
+    "latency_s": 0.6723317499272525,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 805699584000.0,
+    "bytes": 557850628.0,
+    "gbps": 0.8319535753871116,
+    "gflops": 1201.584467153649,
+    "ideal_s": 0.2430795672427877,
+    "bound": "compute",
+    "pct_of_roofline": 36.2518037841465
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V32k",
+   "backend": "tilelang",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V32k",
+   "backend": "mojo",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V32k",
+   "backend": "numba_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "T8k_V32k",
+   "backend": "mlx_ops",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "naive: mx.value_and_grad of CE(h @ W.T), full [T, V] logits",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 6.366462912410498e-12,
+      "rtol": 0.001,
+      "atol": 1.4558428119926249e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 1.7462298274040222e-10,
+      "rtol": 0.001,
+      "atol": 1.0008140234276653e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.7462298274040222e-10
+   },
+   "memory": {
+    "peak_extra_bytes": 2426470924,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 1.529237375012599,
+    "min_s": 1.4103585840202868,
+    "max_s": 1.6100214589387178,
+    "latency_s": 1.3350444589741528,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 212271104,
+    "swap_suspect": true
+   },
+   "metrics": {
+    "flops": 3222798336000.0,
+    "bytes": 658538500.0,
+    "gbps": 0.43063196777712454,
+    "gflops": 2107.4545970820577,
+    "ideal_s": 0.9723182689711508,
+    "bound": "compute",
+    "pct_of_roofline": 63.58190591327525
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "T8k_V32k",
+   "backend": "mlx_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "fused: chunks of FLCE_CHUNK tokens; MLX matmuls + our CE kernel per chunk; only a [chunk, V] slab of logits is ever live",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 2.7284841053187847e-12,
+      "rtol": 0.001,
+      "atol": 1.4558428119926249e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 4.831235855817795e-09,
+      "rtol": 0.001,
+      "atol": 1.0008140234276653e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 4.831235855817795e-09
+   },
+   "memory": {
+    "peak_extra_bytes": 951877632,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 1.21635729202535,
+    "min_s": 1.2103209580527619,
+    "max_s": 1.2437051670858636,
+    "latency_s": 1.21468479197938,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 3222798336000.0,
+    "bytes": 658538500.0,
+    "gbps": 0.5414021885818361,
+    "gflops": 2649.549073392519,
+    "ideal_s": 0.9723182689711508,
+    "bound": "compute",
+    "pct_of_roofline": 79.9368964485878
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "T8k_V32k",
+   "backend": "torch_mps",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "naive: torch.func.vjp of F.cross_entropy(F.linear(h, W)), full [T, V] logits",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 1.673470251262188e-10,
+      "rtol": 0.001,
+      "atol": 1.4558428119926249e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 1.7462298274040222e-10,
+      "rtol": 0.001,
+      "atol": 1.0008140234276653e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.7462298274040222e-10
+   },
+   "memory": {
+    "peak_extra_bytes": 3170894592,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 1.1313857920467854,
+    "min_s": 1.1304590830113739,
+    "max_s": 1.1368512909393758,
+    "latency_s": 1.1311697920318693,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 3222798336000.0,
+    "bytes": 658538500.0,
+    "gbps": 0.582063611395226,
+    "gflops": 2848.540576216402,
+    "ideal_s": 0.9723182689711508,
+    "bound": "compute",
+    "pct_of_roofline": 85.94047015670348
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "T8k_V32k",
+   "backend": "torch_compile",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "compiled naive version (Inductor may fuse the CE part; logits still materialized)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 1.673470251262188e-10,
+      "rtol": 0.001,
+      "atol": 1.4558428119926249e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 1.7462298274040222e-10,
+      "rtol": 0.001,
+      "atol": 1.0008140234276653e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.7462298274040222e-10
+   },
+   "timing": {
+    "median_s": 1.0801900000078604,
+    "min_s": 1.0720819170819595,
+    "max_s": 1.1552334160078317,
+    "latency_s": 1.0838089589960873,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 3222798336000.0,
+    "bytes": 658538500.0,
+    "gbps": 0.6096506170166432,
+    "gflops": 2983.5476499287606,
+    "ideal_s": 0.9723182689711508,
+    "bound": "compute",
+    "pct_of_roofline": 90.01363361668554
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "T8k_V32k",
+   "backend": "tinygrad",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 1.0913936421275139e-11,
+      "rtol": 0.001,
+      "atol": 1.4558428119926249e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 2.9103830456733704e-10,
+      "rtol": 0.001,
+      "atol": 1.0008140234276653e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.9103830456733704e-10
+   },
+   "timing": {
+    "median_s": 3.6450138749787584,
+    "min_s": 3.525240625021979,
+    "max_s": 3.7433590840082616,
+    "latency_s": 3.5329940000083297,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 391970816,
+    "swap_suspect": true
+   },
+   "metrics": {
+    "flops": 3222798336000.0,
+    "bytes": 658538500.0,
+    "gbps": 0.18066831090014374,
+    "gflops": 884.1662738578138,
+    "ideal_s": 0.9723182689711508,
+    "bound": "compute",
+    "pct_of_roofline": 26.67529678407101
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "T8k_V32k",
+   "backend": "tilelang",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "T8k_V32k",
+   "backend": "mojo",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "T8k_V32k",
+   "backend": "numba_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V128k",
+   "backend": "mlx_ops",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "naive: mx.value_and_grad of CE(h @ W.T), full [T, V] logits",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 1.8189894035458565e-11,
+      "rtol": 0.001,
+      "atol": 5.816271368530579e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 2.3283064365386963e-10,
+      "rtol": 0.001,
+      "atol": 2.7822419069707393e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 9.5367431640625e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 3168813068,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 1.3898731250083074,
+    "min_s": 1.3771768750157207,
+    "max_s": 1.4193985420279205,
+    "latency_s": 1.384219125029631,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 3229243932672.0,
+    "bytes": 2134908932.0,
+    "gbps": 1.536045912095206,
+    "gflops": 2323.409147617484,
+    "ideal_s": 0.9742629055090931,
+    "bound": "compute",
+    "pct_of_roofline": 70.09725477663797
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V128k",
+   "backend": "mlx_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "fused: chunks of FLCE_CHUNK tokens; MLX matmuls + our CE kernel per chunk; only a [chunk, V] slab of logits is ever live",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 1.0913936421275139e-11,
+      "rtol": 0.001,
+      "atol": 5.816271368530579e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 9.313225746154785e-09,
+      "rtol": 0.001,
+      "atol": 2.7822419069707393e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 9.5367431640625e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 2380800004,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 1.3048817919334397,
+    "min_s": 1.298804874997586,
+    "max_s": 1.3289349159458652,
+    "latency_s": 1.2978824999881908,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 3229243932672.0,
+    "bytes": 2134908932.0,
+    "gbps": 1.6360937405960057,
+    "gflops": 2474.7405877180936,
+    "ideal_s": 0.9742629055090931,
+    "bound": "compute",
+    "pct_of_roofline": 74.66292437612533
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V128k",
+   "backend": "torch_mps",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "naive: torch.func.vjp of F.cross_entropy(F.linear(h, W)), full [T, V] logits",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 1.367880031466484e-09,
+      "rtol": 0.001,
+      "atol": 5.816271368530579e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 2.3283064365386963e-10,
+      "rtol": 0.001,
+      "atol": 2.7822419069707393e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 9.5367431640625e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 3187671808,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 1.202121083973907,
+    "min_s": 1.1989097920013592,
+    "max_s": 1.289443791960366,
+    "latency_s": 1.2010337499668822,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 3229243932672.0,
+    "bytes": 2134908932.0,
+    "gbps": 1.7759516578334467,
+    "gflops": 2686.288407817405,
+    "ideal_s": 0.9742629055090931,
+    "bound": "compute",
+    "pct_of_roofline": 81.04532218072637
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V128k",
+   "backend": "torch_compile",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "compiled naive version (Inductor may fuse the CE part; logits still materialized)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 1.367880031466484e-09,
+      "rtol": 0.001,
+      "atol": 5.816271368530579e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 2.3283064365386963e-10,
+      "rtol": 0.001,
+      "atol": 2.7822419069707393e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 9.5367431640625e-07
+   },
+   "timing": {
+    "median_s": 1.1473663339857012,
+    "min_s": 1.1463100420078263,
+    "max_s": 1.1599904589820653,
+    "latency_s": 1.146781208110042,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 1916600320,
+    "swap_suspect": true
+   },
+   "metrics": {
+    "flops": 3229243932672.0,
+    "bytes": 2134908932.0,
+    "gbps": 1.8607038299474854,
+    "gflops": 2814.4837764712065,
+    "ideal_s": 0.9742629055090931,
+    "bound": "compute",
+    "pct_of_roofline": 84.91297649676679
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V128k",
+   "backend": "tinygrad",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 3.637978807091713e-11,
+      "rtol": 0.001,
+      "atol": 5.816271368530579e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 2.3283064365386963e-10,
+      "rtol": 0.001,
+      "atol": 2.7822419069707393e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 9.5367431640625e-07
+   },
+   "timing": {
+    "median_s": 4.382230666931719,
+    "min_s": 4.026839000056498,
+    "max_s": 4.786466249963269,
+    "latency_s": 4.697670958004892,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 849526784,
+    "swap_suspect": true
+   },
+   "metrics": {
+    "flops": 3229243932672.0,
+    "bytes": 2134908932.0,
+    "gbps": 0.4871740203248559,
+    "gflops": 736.8950149155434,
+    "ideal_s": 0.9742629055090931,
+    "bound": "compute",
+    "pct_of_roofline": 22.23212285151656
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V128k",
+   "backend": "tilelang",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V128k",
+   "backend": "mojo",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unavailable",
+   "message": "Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility \"metal\", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed)."
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V128k",
+   "backend": "numba_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "decode",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "one program per row, whole row in one block",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009739398956298828,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009739398956298828
+   },
+   "memory": {
+    "peak_extra_bytes": 4096,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 1.2221068669206057e-05,
+    "min_s": 1.1975897523837211e-05,
+    "max_s": 1.2461580574894563e-05,
+    "latency_s": 0.0005207499489188194,
+    "marginal_s": 1.1620047671435391e-05,
+    "scaling_suspect": false,
+    "inner": 975,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 8192.0,
+    "bytes": 12288.0,
+    "gbps": 1.005476716693573,
+    "gflops": 0.6703178111290488,
+    "ideal_s": 1.1394786181284644e-07,
+    "bound": "memory",
+    "pct_of_roofline": 0.9323886879055485
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm",
+   "config": "prefill",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "one program per row, whole row in one block",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.001953125,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.001953125
+   },
+   "memory": {
+    "peak_extra_bytes": 8388608,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.00027064140886068344,
+    "min_s": 0.0002666028943195036,
+    "max_s": 0.00027161993961216825,
+    "latency_s": 0.0005366249242797494,
+    "marginal_s": 0.00026563166175037624,
+    "scaling_suspect": false,
+    "inner": 66,
+    "reps": 10,
+    "input_copies": 32,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 16777216.0,
+    "bytes": 16781312.0,
+    "gbps": 62.00570736992587,
+    "gflops": 61.990572952701086,
+    "ideal_s": 0.00015561479661574396,
+    "bound": "memory",
+    "pct_of_roofline": 57.498517049121965
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "decode",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "note": "one program per row, whole row in one block",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 1.4901161193847656e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.4901161193847656e-08
+   },
+   "memory": {
+    "peak_extra_bytes": 524288,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 2.3478519093156732e-05,
+    "min_s": 2.3131932377120585e-05,
+    "max_s": 2.3715647100939174e-05,
+    "latency_s": 0.0002459170063957572,
+    "marginal_s": 2.317680295221417e-05,
+    "scaling_suspect": false,
+    "inner": 547,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 655360.0,
+    "bytes": 1048576.0,
+    "gbps": 44.661079169410975,
+    "gflops": 27.91317448088186,
+    "ideal_s": 9.72355087469623e-06,
+    "bound": "memory",
+    "pct_of_roofline": 41.4146686003307
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "softmax",
+   "config": "prefill",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp32",
+   "note": "one program per row, whole row in one block",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 1.1920928955078125e-07,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.1920928955078125e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 67108864,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.0013623974608400692,
+    "min_s": 0.0013588589186278672,
+    "max_s": 0.0013683461494600545,
+    "latency_s": 0.0017024170374497771,
+    "marginal_s": 0.001338912604842335,
+    "scaling_suspect": false,
+    "inner": 13,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 134217728.0,
+    "gbps": 98.51583833490109,
+    "gflops": 61.572398959313176,
+    "ideal_s": 0.0012446145119611174,
+    "bound": "memory",
+    "pct_of_roofline": 91.35472927215193
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "decode",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0038003921508789062,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0038003921508789062
+   },
+   "memory": {
+    "peak_extra_bytes": 16384,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 8.23852162088625e-06,
+    "min_s": 8.140008926191219e-06,
+    "max_s": 8.623845994429999e-06,
+    "latency_s": 0.00019754096865653992,
+    "marginal_s": 7.777505915260082e-06,
+    "scaling_suspect": false,
+    "inner": 1227,
+    "reps": 10,
+    "input_copies": 64,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 40960.0,
+    "bytes": 49152.0,
+    "gbps": 5.966118954569488,
+    "gflops": 4.971765795474574,
+    "ideal_s": 4.5579144725138576e-07,
+    "bound": "memory",
+    "pct_of_roofline": 5.532442205357161
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "silu_mul",
+   "config": "prefill",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0077972412109375,
+      "rtol": 0.01,
+      "atol": 0.01,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0077972412109375
+   },
+   "memory": {
+    "peak_extra_bytes": 33554432,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.000999902782496065,
+    "min_s": 0.0009959490529985891,
+    "max_s": 0.0010213379993931288,
+    "latency_s": 0.0012359999818727374,
+    "marginal_s": 0.0009818690097225563,
+    "scaling_suspect": false,
+    "inner": 18,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 100663296.0,
+    "gbps": 100.67308318586078,
+    "gflops": 83.89423598821732,
+    "ideal_s": 0.000933460883970838,
+    "bound": "memory",
+    "pct_of_roofline": 93.35516415312222
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "up",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "BN=32 rows x BK=128 tile per program, fp32 accumulate",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009760856628417969,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009760856628417969
+   },
+   "memory": {
+    "peak_extra_bytes": 16384,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.0004036855905062773,
+    "min_s": 0.0004027386365289038,
+    "max_s": 0.00040504168084060603,
+    "latency_s": 0.0007289579370990396,
+    "marginal_s": 0.00039701890835369176,
+    "scaling_suspect": false,
+    "inner": 44,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 83.17094488780845,
+    "gflops": 83.12021233633364,
+    "ideal_s": 0.00031134354109330076,
+    "bound": "memory",
+    "pct_of_roofline": 77.12525500423067
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "down",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "BN=32 rows x BK=128 tile per program, fp32 accumulate",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0009713172912597656,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0009713172912597656
+   },
+   "memory": {
+    "peak_extra_bytes": 4096,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.0004742784995438629,
+    "min_s": 0.0004734813701361418,
+    "max_s": 0.00047888049831319794,
+    "latency_s": 0.0007693750085309148,
+    "marginal_s": 0.0004662815842713261,
+    "scaling_suspect": false,
+    "inner": 38,
+    "reps": 10,
+    "input_copies": 8,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 33554432.0,
+    "bytes": 33574912.0,
+    "gbps": 70.79155397575613,
+    "gflops": 70.74837259599784,
+    "ideal_s": 0.00031134354109330076,
+    "bound": "memory",
+    "pct_of_roofline": 65.64572110958757
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemv",
+   "config": "lm_head",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "note": "BN=32 rows x BK=128 tile per program, fp32 accumulate",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "out": {
+      "max_abs_err": 0.0019245147705078125,
+      "rtol": 0.02,
+      "atol": 0.02,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.0019245147705078125
+   },
+   "memory": {
+    "peak_extra_bytes": 256512,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.005826902653401096,
+    "min_s": 0.005812902663213511,
+    "max_s": 0.005900985988167425,
+    "latency_s": 0.0060237080324441195,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 3,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 525336576.0,
+    "bytes": 525597184.0,
+    "gbps": 90.2018130838714,
+    "gflops": 90.15708812182868,
+    "ideal_s": 0.0048739156324587585,
+    "bound": "memory",
+    "pct_of_roofline": 83.64504990681301
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "gemm",
+   "config": "prefill",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "up",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "down",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "q4_gemv",
+   "config": "lm_head",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S1024",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "attention_decode",
+   "config": "S8192",
+   "backend": "triton_msl",
+   "category": "inference",
+   "compute_dtype": "fp16",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "softmax_bwd",
+   "config": "train",
+   "backend": "triton_msl",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 5.960464477539063e-08,
+      "rtol": 0.0001,
+      "atol": 1e-06,
+      "passed": true
+     }
+    },
+    "max_abs_err": 5.960464477539063e-08
+   },
+   "memory": {
+    "peak_extra_bytes": 67108864,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.0020383981108251545,
+    "min_s": 0.002009499999177125,
+    "max_s": 0.002179351777562665,
+    "latency_s": 0.0023319999454542994,
+    "marginal_s": 0.0020048689995227115,
+    "scaling_suspect": false,
+    "inner": 9,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 67108864.0,
+    "bytes": 201326592.0,
+    "gbps": 98.76706170930561,
+    "gflops": 32.922353903101865,
+    "ideal_s": 0.001866921767941676,
+    "bound": "memory",
+    "pct_of_roofline": 91.5876912378974
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "rmsnorm_bwd",
+   "config": "train",
+   "backend": "triton_msl",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "Liger-style row kernel + dw partials (1 row/program was fastest here)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "dx": {
+      "max_abs_err": 1.1920928955078125e-06,
+      "rtol": 0.001,
+      "atol": 0.0001,
+      "passed": true
+     },
+     "dw": {
+      "max_abs_err": 0.000335693359375,
+      "rtol": 0.001,
+      "atol": 0.0001,
+      "passed": true
+     }
+    },
+    "max_abs_err": 0.000335693359375
+   },
+   "memory": {
+    "peak_extra_bytes": 67117056,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.0025163868475439294,
+    "min_s": 0.0025127559867022292,
+    "max_s": 0.002546916715800762,
+    "latency_s": 0.002790750004351139,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 7,
+    "reps": 10,
+    "input_copies": 4,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 83886080.0,
+    "bytes": 100679680.0,
+    "gbps": 40.00961938672762,
+    "gflops": 33.335923720105036,
+    "ideal_s": 0.0009336128144532552,
+    "bound": "memory",
+    "pct_of_roofline": 37.10132308808122
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V32k",
+   "backend": "triton_msl",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "Liger-style: online max/sum-exp, then gradient pass (256-wide blocks)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dlogits": {
+      "max_abs_err": 5.820766091346741e-11,
+      "rtol": 0.001,
+      "atol": 1e-09,
+      "passed": true
+     }
+    },
+    "max_abs_err": 9.5367431640625e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 66062592,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.002516220273849155,
+    "min_s": 0.0025079107144847512,
+    "max_s": 0.0025219047175986426,
+    "latency_s": 0.0027749170549213886,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 7,
+    "reps": 10,
+    "input_copies": 5,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 98304000.0,
+    "bytes": 131074052.0,
+    "gbps": 52.09164450435461,
+    "gflops": 39.06812174659921,
+    "ideal_s": 0.0012154628877397338,
+    "bound": "memory",
+    "pct_of_roofline": 48.30510668608497
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "cross_entropy",
+   "config": "V128k",
+   "backend": "triton_msl",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "Liger-style: online max/sum-exp, then gradient pass (256-wide blocks)",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dlogits": {
+      "max_abs_err": 4.3655745685100555e-11,
+      "rtol": 0.001,
+      "atol": 1e-09,
+      "passed": true
+     }
+    },
+    "max_abs_err": 9.5367431640625e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 264243456,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.010375124984420836,
+    "min_s": 0.010282916948199272,
+    "max_s": 0.010492041939869523,
+    "latency_s": 0.010441041900776327,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 2,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 394002432.0,
+    "bytes": 525338628.0,
+    "gbps": 50.63443850448474,
+    "gflops": 37.97568054280111,
+    "ideal_s": 0.004871518016625516,
+    "bound": "memory",
+    "pct_of_roofline": 46.95382488346434
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "adamw_step",
+   "config": "16M",
+   "backend": "triton_msl",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "p": {
+      "max_abs_err": 4.76837158203125e-07,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     },
+     "m": {
+      "max_abs_err": 1.3969838619232178e-09,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     },
+     "v": {
+      "max_abs_err": 3.637978807091713e-11,
+      "rtol": 1e-05,
+      "atol": 1e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 4.76837158203125e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 201326592,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.004725791746750474,
+    "min_s": 0.004669906251365319,
+    "max_s": 0.004751010477775708,
+    "latency_s": 0.004950208938680589,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 4,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 251658240.0,
+    "bytes": 469762048.0,
+    "gbps": 99.40388260295548,
+    "gflops": 53.252079965869,
+    "ideal_s": 0.004356150791863911,
+    "bound": "memory",
+    "pct_of_roofline": 92.17822166749659
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_bwd",
+   "config": "train",
+   "backend": "triton_msl",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "status": "unsupported"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V32k",
+   "backend": "triton_msl",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "Liger-style fused: chunks of FLCE_CHUNK tokens; torch matmuls + Triton CE kernel writing dlogits in place over the logits chunk",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 6.621121428906918e-10,
+      "rtol": 0.001,
+      "atol": 5.802520172437653e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 7.2177499532699585e-09,
+      "rtol": 0.001,
+      "atol": 3.330358769744635e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 7.2177499532699585e-09
+   },
+   "memory": {
+    "peak_extra_bytes": 413147136,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 0.2730424579931423,
+    "min_s": 0.27045266691129655,
+    "max_s": 0.2772433750797063,
+    "latency_s": 0.27503837493713945,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 805699584000.0,
+    "bytes": 557850628.0,
+    "gbps": 2.0430911445062176,
+    "gflops": 2950.82160452949,
+    "ideal_s": 0.2623182081461506,
+    "bound": "compute",
+    "pct_of_roofline": 96.07231420130965
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "T8k_V32k",
+   "backend": "triton_msl",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "Liger-style fused: chunks of FLCE_CHUNK tokens; torch matmuls + Triton CE kernel writing dlogits in place over the logits chunk",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 1.673470251262188e-10,
+      "rtol": 0.001,
+      "atol": 1.4558428119926249e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 4.71482053399086e-09,
+      "rtol": 0.001,
+      "atol": 1.0008140234276653e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 9.5367431640625e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 463503360,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 1.0891351669561118,
+    "min_s": 1.08850795798935,
+    "max_s": 1.161104292026721,
+    "latency_s": 1.0889277919195592,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 104398848,
+    "swap_suspect": true
+   },
+   "metrics": {
+    "flops": 3222798336000.0,
+    "bytes": 658538500.0,
+    "gbps": 0.6046435006230377,
+    "gflops": 2959.0434996300755,
+    "ideal_s": 1.0492728325846024,
+    "bound": "compute",
+    "pct_of_roofline": 96.34000116965136
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V128k",
+   "backend": "triton_msl",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "Liger-style fused: chunks of FLCE_CHUNK tokens; torch matmuls + Triton CE kernel writing dlogits in place over the logits chunk",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 1.367880031466484e-09,
+      "rtol": 0.001,
+      "atol": 5.816271368530579e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 8.847564458847046e-09,
+      "rtol": 0.001,
+      "atol": 2.7822419069707393e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 9.5367431640625e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 1602232320,
+    "method": "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+   },
+   "timing": {
+    "median_s": 1.4390763329574838,
+    "min_s": 1.414212332922034,
+    "max_s": 1.464957999996841,
+    "latency_s": 1.4369311248883605,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 3229243932672.0,
+    "bytes": 2134908932.0,
+    "gbps": 1.4835272341756134,
+    "gflops": 2243.9698706151994,
+    "ideal_s": 1.0513713782497716,
+    "bound": "compute",
+    "pct_of_roofline": 73.05876374806822
+   },
+   "status": "ok"
+  }
+ ],
+ "partial_reruns": [
+  {
+   "backend": "triton_msl",
+   "timestamp": "2026-12-09T20:55:01",
+   "reason": "cross_entropy kernel changed (target logit picked up in the first pass, accumulated per lane) after this run; all triton_msl rows re-run"
+  }
+ ]
+}

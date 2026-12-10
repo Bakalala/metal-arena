@@ -46,6 +46,8 @@ def _cell(r):
         flag += " ⚠ceiling suspect"
     if r["timing"].get("scaling_suspect"):
         flag += " ⚠non-linear"
+    if r["timing"].get("swap_suspect"):
+        flag += " ⚠swap"
     if "pct_of_roofline" in m:
         return f"**{m['pct_of_roofline']:.0f}%** · {t}{flag}"
     return t + flag
@@ -78,6 +80,14 @@ def markdown(data, include_numpy=False) -> str:
     lines.append("")
     pk = mi.get("packages", {})
     lines.append("Packages: " + ", ".join(f"{k} {v}" for k, v in pk.items()) + f". Run: {data.get('timestamp', '')}.")
+    cf = data.get("combined_from")
+    if cf:
+        sp = cf.get("spread_pct", {})
+        lines.append("")
+        lines.append(f"Each time is the **median of {len(cf['runs'])} full runs** (per row, the run with the middle median). "
+                     + (f"Spread of the per-run medians (max/min − 1): median {sp['median']:.1f}%, "
+                        f"{sp['within_5pct']}/{sp['n']} rows within 5%, max {sp['max']:.0f}%. " if sp else "")
+                     + "Run timestamps: " + ", ".join(t or "?" for t in cf.get("timestamps", [])) + ".")
     lines.append("")
     if c:
         pub = mi.get("published_bw_gbps")
@@ -88,7 +98,8 @@ def markdown(data, include_numpy=False) -> str:
     lines.append("Cell = **% of roofline** · median time per call (higher % is better; 100% = at the measured hardware limit). "
                  "`✗ wrong` = failed correctness (no time shown), `–` = not implemented, `n/a` = backend unavailable, "
                  "`⚠ceiling suspect` = above 100% of the measured ceiling, `⚠non-linear` = extra queued calls cost less "
-                 "than half the average call (possible deduplication or caching).")
+                 "than half the average call (possible deduplication or caching), "
+                 "`⚠swap` = the machine swapped > 64 MiB out while this row was timed (memory pressure; time unreliable).")
     lines.append("")
     for cat in ("inference", "training"):
         lines.append(f"#### {cat.capitalize()} kernels")
@@ -267,6 +278,71 @@ def merge(paths):
     return base
 
 
+def median_of_runs(paths):
+    """Combine repeated full runs on one machine into one result set.
+
+    Per (kernel, config, backend): if every run is ok, keep the record of the
+    run whose median time is the median across runs, and attach all runs'
+    medians and their spread; flag swap if any run swapped; keep the worst
+    peak memory. If any run is not ok, keep that record (conservative).
+    Ceilings: best probe across runs, then refined against the combined results
+    (same rule as a single run), and metrics recomputed."""
+    import copy
+    import statistics
+
+    from arena.harness import roofline
+    from arena.hardware import refine_ceilings
+
+    datas = [load(p) for p in paths]
+    if len({d["machine"]["chip"] for d in datas}) > 1:
+        raise ValueError("refusing to combine runs from different chips")
+    groups = OrderedDict()
+    for d in datas:
+        for r in d["results"]:
+            groups.setdefault((r["kernel"], r["config"], r["backend"]), []).append(r)
+    results = []
+    for key, recs in groups.items():
+        bad = [r for r in recs if r["status"] != "ok"]
+        if bad or len(recs) < len(datas):
+            results.append(copy.deepcopy(bad[0] if bad else recs[0]))
+            continue
+        if not all("timing" in r for r in recs):
+            results.append(copy.deepcopy(recs[0]))
+            continue
+        meds = [r["timing"]["median_s"] for r in recs]
+        pick = copy.deepcopy(sorted(recs, key=lambda r: r["timing"]["median_s"])[len(recs) // 2])
+        pick["timing"]["runs_median_s"] = meds
+        pick["timing"]["runs_spread_pct"] = (max(meds) / min(meds) - 1) * 100
+        pick["timing"]["swap_suspect"] = any(r["timing"].get("swap_suspect") for r in recs)
+        mems = [r.get("memory", {}).get("peak_extra_bytes") for r in recs]
+        if all(isinstance(m, int) for m in mems):
+            pick["memory"]["peak_extra_bytes"] = max(mems)
+        results.append(pick)
+    base = copy.deepcopy(datas[0])
+    c0 = base.get("ceilings") or {}
+    if c0:
+        probe = {k: max(d["ceilings"].get("probe_" + k, d["ceilings"][k]) for d in datas)
+                 for k in ("peak_bw_gbps", "peak_tflops_fp16", "peak_tflops_fp32")}
+        c = {k: v for k, v in c0.items() if not k.startswith("probe_") and not k.endswith("_source")}
+        c.update(probe)
+        # gbps / gflops in each record don't depend on the ceilings, so one
+        # refinement over the combined records, then recompute the percentages
+        c = refine_ceilings(results, c)
+        for r in results:
+            if r.get("status") == "ok" and "timing" in r:
+                r["metrics"] = roofline(REGISTRY[r["kernel"]], REGISTRY[r["kernel"]].configs[r["config"]],
+                                        r["timing"]["median_s"], c)
+        base["ceilings"] = c
+    base["results"] = results
+    base["combined_from"] = {"method": "per-row median of repeated full runs", "runs": [str(p) for p in paths],
+                             "timestamps": [d.get("timestamp") for d in datas]}
+    spreads = sorted(r["timing"]["runs_spread_pct"] for r in results if "runs_spread_pct" in r.get("timing", {}))
+    if spreads:
+        base["combined_from"]["spread_pct"] = {"median": statistics.median(spreads), "max": spreads[-1],
+                                               "within_5pct": sum(x <= 5 for x in spreads), "n": len(spreads)}
+    return base
+
+
 def write_reports(json_path, extra=()):
     json_path = Path(json_path)
     if extra:
@@ -321,7 +397,8 @@ def heatmap(data, out_png):
                     v = min(r["metrics"]["pct_of_roofline"], 100)
                     col = cmap(v / 100)
                     ax.add_patch(plt.Rectangle((j, i), 1, 1, facecolor=col, edgecolor="white", lw=2))
-                    ax.text(j + 0.5, i + 0.5, f"{r['metrics']['pct_of_roofline']:.0f}", ha="center", va="center",
+                    swap = "!" if r.get("timing", {}).get("swap_suspect") else ""
+                    ax.text(j + 0.5, i + 0.5, f"{r['metrics']['pct_of_roofline']:.0f}{swap}", ha="center", va="center",
                             fontsize=8, color="white" if v >= 55 else text)
                 else:
                     label = {"incorrect": "✗", "error": "err"}.get(r["status"], "") if r else ""
@@ -345,7 +422,7 @@ def heatmap(data, out_png):
                  + f" ({mi.get('gpu_cores')}-core GPU)", x=0.01, ha="left", fontsize=11, color=text, y=0.995)
     fig.text(0.01, 0.005, f"100 = measured ceiling ({c.get('peak_bw_gbps', 0):.0f} GB/s, {c.get('peak_tflops_fp16', 0):.2f} TFLOP/s fp16, "
              f"{c.get('peak_tflops_fp32', 0):.2f} TFLOP/s fp32). Per-call time incl. dispatch; correctness-checked; "
-             "· = not implemented. github: metal-arena", fontsize=6.5, color=text2)
-    fig.subplots_adjust(left=0.2, right=0.99, top=0.9, bottom=0.03)
+             "· = not implemented, ! = machine swapped during timing. github: metal-arena", fontsize=6.5, color=text2)
+    fig.subplots_adjust(left=0.215, right=0.99, top=0.9, bottom=0.03)
     fig.savefig(out_png, facecolor="white")
     plt.close(fig)
