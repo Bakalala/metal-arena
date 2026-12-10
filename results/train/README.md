@@ -31,3 +31,4 @@ Raw JSON from the training benchmarks. `summary.md` is generated from these by `
 | `bfs-width.jsonl` | training step under `MLX_BFS_MAX_WIDTH=20` (default) vs `1`; LoRA 16k ×3, full 8k, LoRA 32k | `MLX_BFS_MAX_WIDTH=... arena/train_step.py` |
 | `head-mem-cce-run1.jsonl` | head + loss alone: stock vs our cut-cross-entropy kernels | `arena/head_mem.py --variants naive,cce` |
 | `cce-run1.json`, `cce-gradckpt-run1.json` | training step with our cut cross-entropy, without / with grad checkpointing | `arena/train_step.py --sweep --losses cce` |
+| `cce-knobs.jsonl` | head + loss at 4,096 tokens, one run per CCE knob setting | `arena/head_mem.py --variants cce --cce-config ...` |

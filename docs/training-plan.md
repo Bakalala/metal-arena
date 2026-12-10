@@ -329,7 +329,12 @@ It works under `mx.compile`. Its bf16 gradients are at least as close to fp32 as
 
 - **Longest sequence that fits, with checkpointing:** full fine-tune 4,096 → **8,192**, LoRA 8,192 → **16,384**.
 - With CCE, peak memory barely grows with length: full fine-tune 5.36 / 5.23 / 5.17 GiB at 2k / 4k / 8k. The logits were the part that grew.
-- **Cost:** 6–25% speed, smaller at long lengths. The head kernels are untuned; a knob sweep is running.
+- **Cost:** 6–25% speed, smaller at long lengths. The head kernels are untuned.
+
+**Knob sweep, head + loss alone at 4,096 tokens** (one run per setting, [`cce-knobs.jsonl`](../results/train/cce-knobs.jsonl); stock: 877 ms frozen / 1,184 ms trained):
+- **Trained head: `bwd=atomic` is the one big lever.** 2,190 ms vs 3,051 ms default (−28%). It accumulates the head gradient with fp32 atomics in one kernel, so it does 4 products instead of 5 and isn't bitwise reproducible. Peak extra memory is 0.61 GiB vs 0.05 GiB, but still far below stock's 2.32 GiB.
+- **Every other knob** (splits, slots, tile shapes, bk, tnd) lands within about 11% of the default, frozen or trained. The best frozen-head setting is 1,571 ms vs 1,775 ms default. Swapping the tile's wm/wn for larger tm/tn makes it 12–20% slower.
+- An interleaved 3-round A/B of `split` vs `atomic` in the whole training step (`ARENA_CCE_CONFIG=bwd=atomic`) is running; the default changes only if it wins there.
 - **Full 16k** peaks at only 6.33 GiB but swapped 361 MiB, against our 256 MiB limit. By then the machine held 2.7 GB of swap from the night's runs, so this needs a re-test on a fresh boot.
 
 ## Is training memory-bound or compute-bound?

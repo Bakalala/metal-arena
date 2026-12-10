@@ -216,10 +216,12 @@ def cce_loss(model, batch, lengths):
     hidden = model.model(inputs)
     head = model.model.embed_tokens if model.args.tie_word_embeddings else model.lm_head
     head_grad = "weight" in head.trainable_parameters()
-    if head_grad not in _CCE:
-        _CCE[head_grad] = make_cce(head_grad=head_grad)
+    knobs = os.environ.get("ARENA_CCE_CONFIG", "")  # e.g. "bwd=atomic"
+    key = (head_grad, knobs)
+    if key not in _CCE:
+        _CCE[key] = make_cce(head_grad=head_grad, **parse_knobs(knobs))
     h = hidden.reshape(-1, hidden.shape[-1])
-    return _CCE[head_grad](h, head.weight, targets.reshape(-1)), mx.array(targets.size)
+    return _CCE[key](h, head.weight, targets.reshape(-1)), mx.array(targets.size)
 
 
 _SEQ = {}
