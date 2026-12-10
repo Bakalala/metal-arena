@@ -200,6 +200,10 @@ def bench_one(spec: KernelSpec, cfg_name: str, backend, ceilings=None, timing=Tr
         got = backend.to_numpy(out)
         del out
         chk = check(spec, got, ref)
+        # The reference and the backend's outputs (host copies) can be GBs for
+        # the large configs; drop them before measuring memory and timing.
+        got = ref = None
+        gc.collect()
         res["correctness"] = chk
         if not chk["passed"]:
             return {**res, "status": "incorrect"}
