@@ -14,11 +14,19 @@ Benchmark the ways to write GPU kernels on a Mac, kernel by kernel, for the ops 
 
 Beat the field where the arena shows the biggest gaps, starting with **training kernels**: a "Liger-Kernel for Apple Silicon".
 
-1. **Fused linear + cross-entropy.** Never materialize the `[T, V]` logits (512 × 128k × 4 B = 263 MB per micro-batch): chunk over T, compute logits tile by tile, write only the loss and `dx`/`dW`. This is the biggest memory win in small-model training.
+1. **Fused linear + cross-entropy.** Never materialize the `[T, V]` logits (512 × 128k × 4 B = 263 MB per micro-batch). *First version in the arena* (`linear_cross_entropy`): chunk over T, our CE kernel per chunk, peak memory measured against the naive versions. Next: a single Metal kernel that computes logits tiles with simdgroup matrix ops and never writes them to memory, plus bf16 inputs; and in-place `dW` accumulation in MLX (its functional `addmm` keeps a second `[V, D]` buffer alive).
 2. **Fused RMSNorm forward/backward** (backward already fused here; next: save `rstd` from the forward, and fuse with the residual add).
 3. **Fused AdamW** across all parameters in one launch (multi-tensor apply), optionally with fp32 master weights + bf16 params.
 4. **Attention backward** (FlashAttention-2 style, simdgroup matrix ops).
 5. Then the inference "hard kernels": **q4 gemv** and **decode attention** (split-K over the KV cache), where MLX is already strong and the bar is high.
+
+### Measurement improvements (ongoing)
+
+- [x] Peak device memory per call (MLX counter; per-op sampling for PyTorch).
+- [x] Repeatability: three full runs, spread of medians reported (`scripts/repeatability.py`).
+- [ ] bf16 / fp16 variants of the training kernels (all fp32 today).
+- [ ] Energy per call (`powermetrics`, needs sudo) and sustained-load thermals on fanless Macs.
+- [ ] Memory numbers for `torch.compile` and tinygrad (need allocator hooks below Python dispatch).
 
 ## Phase 3: Small trainer / engine
 

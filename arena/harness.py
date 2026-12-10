@@ -102,8 +102,13 @@ def time_run(runs, sync, warmup=WARMUP, reps=REPS) -> dict:
     if callable(runs):
         runs = [runs]
     queue = _queue(runs)
-    queue(warmup * len(runs))
-    sync()
+    # Warm up one synchronized round at a time. Queuing all warmup calls into
+    # one MLX graph would keep every call's temporaries alive at once (5 x 3 GB
+    # for the naive linear_cross_entropy), push a 16 GB machine into swap, and
+    # slow down the timed calls that follow.
+    for _ in range(warmup):
+        queue(len(runs))
+        sync()
     # Size the inner loop in two steps: from one synchronized call, then from a
     # queued batch (so the fixed sync cost doesn't make us under-size it).
     single = _timed(queue, sync, 1)

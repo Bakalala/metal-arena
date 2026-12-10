@@ -38,15 +38,19 @@ class MLXMixin:
     def peak_memory(self, run):
         import mlx.core as mx
 
-        mx.synchronize()
-        mx.clear_cache()
-        mx.reset_peak_memory()
-        base = mx.get_active_memory()
-        out = run()
-        mx.eval(*out.values())
-        peak = mx.get_peak_memory() - base
-        del out
-        return peak, "mlx peak active memory above inputs (outputs included)"
+        # MLX's buffer reuse differs from call to call (we saw 627-894 MiB for
+        # the same fused linear_cross_entropy), so report the worst of 3 calls.
+        peak = 0
+        for _ in range(3):
+            mx.synchronize()
+            mx.clear_cache()
+            mx.reset_peak_memory()
+            base = mx.get_active_memory()
+            out = run()
+            mx.eval(*out.values())
+            peak = max(peak, mx.get_peak_memory() - base)
+            del out
+        return peak, "mlx peak active memory above inputs (outputs included), worst of 3 calls"
 
     def to_numpy(self, outputs):
         import mlx.core as mx

@@ -108,6 +108,32 @@ def markdown(data, include_numpy=False) -> str:
                 cells = [_cell(row.get(b)) for b in backends]
                 lines.append("| " + " | ".join([k, cfg, bound] + cells) + " |")
         lines.append("")
+    mem_rows = []
+    for k in KERNEL_ORDER:
+        if REGISTRY[k].category != "training":
+            continue
+        for cfg in REGISTRY[k].configs:
+            row = idx.get((k, cfg)) or {}
+            if any(isinstance(r.get("memory", {}).get("peak_extra_bytes"), int) for r in row.values()):
+                mem_rows.append((k, cfg, row))
+    if mem_rows:
+        lines.append("#### Peak extra device memory per call (training kernels)")
+        lines.append("")
+        lines.append("Device memory one call needs on top of its inputs, outputs included (MiB; lower is better). "
+                     "`–` = not measured for this backend (torch.compile, tinygrad) or not implemented. "
+                     "Method: [docs/methodology.md](../docs/methodology.md#peak-memory).")
+        lines.append("")
+        hdr = ["kernel", "config"] + list(backends)
+        lines.append("| " + " | ".join(hdr) + " |")
+        lines.append("|" + "---|" * len(hdr))
+        for k, cfg, row in mem_rows:
+            cells = []
+            for b in backends:
+                m = (row.get(b) or {}).get("memory", {}).get("peak_extra_bytes")
+                ok = (row.get(b) or {}).get("status") == "ok"
+                cells.append(f"{m / 2**20:,.0f}" if isinstance(m, int) and ok else "–")
+            lines.append("| " + " | ".join([k, cfg] + cells) + " |")
+        lines.append("")
     notes = []
     for r in res:
         if r.get("note") and r["status"] == "ok":
