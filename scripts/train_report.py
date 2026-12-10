@@ -24,6 +24,9 @@ VARIANTS = [
     ("ours-attn-gradckpt", "mlx_lm", "grad checkpoint + **our attention backward**"),
     ("gradckpt", "chunked_ckpt", "grad checkpoint + PR #1983 chunked loss"),
     ("ours-attn-gradckpt", "chunked_ckpt", "grad checkpoint + chunked loss + **our attention backward**"),
+    ("cce", "cce", "mlx-lm + **our cut cross-entropy**"),
+    ("cce-gradckpt", "cce", "grad checkpoint + **our cut cross-entropy**"),
+    ("stack", "cce", "grad checkpoint + **our CCE + our attention**"),
     ("torch-hf", "hf", "PyTorch MPS + HF Transformers"),
 ]
 SKIP_RUNS = {("fused", 1)}  # fused run 1 predates the frozen-head / no-copy fixes

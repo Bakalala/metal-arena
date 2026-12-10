@@ -90,6 +90,7 @@ One row per change, against stock mlx-lm on the same machine.
 | *(baseline: mlx-lm 0.32.2, stock)* | MLX attention backward at 1.7–2.2 TFLOP/s | full 2k: 650 tok/s; LoRA 4k: 803 tok/s | full 2k: 8.28 GiB | full 2,048 / LoRA 4,096 (8,192 / 16,384 with checkpointing + chunked loss) |
 | 1a. our attention backward (first version) | 1.54× / 1.28× / 1.12× / 1.03× MLX at 1k / 2k / 4k / 8k | +5–7% at 1–2k, +3% at 4k, +1% at 8k | up to −0.48 GiB | unchanged |
 | 1b. + our forward, single-pass atomic backward (**current default**) | 1.66× / 1.39× / 1.19× / 1.13× | **+7.5–9.4% at 1–2k, +4.7% at 4k, +1.9% at 8k** | 0 to −0.32 GiB | unchanged |
+| 3. our cut cross-entropy (`--loss cce`) + grad checkpointing | head + loss memory 0.08 vs 2.32 GiB at 8k; 2.0–2.5× slower alone (untuned) | −6% to −25% (smaller at long lengths) | full 8k: 8.98 → 5.17 GiB; LoRA 16k: 11.89 → 4.49 GiB | **full 4,096 → 8,192; LoRA 8,192 → 16,384** |
 
 ### 1. Our attention backward ([`arena/attention.py`](../arena/attention.py))
 
@@ -311,7 +312,25 @@ It works under `mx.compile`. Its bf16 gradients are at least as close to fp32 as
 - **Speed:** 2.0–2.5× slower so far. CCE does 5 matmul-sized products where stock does 3, and the untuned kernels run at roughly 55–62% of peak against stock's 83% (arithmetic on these times).
 - **Gradient filtering** (skipping vocabulary tiles whose probabilities are tiny) is implemented but can't help here: our benchmark model has random weights, so its softmax is nearly flat. On a trained model it should skip most tiles.
 
-Knob sweep and whole-step sweeps are running.
+**Whole training step** (single run each, untuned defaults, MLX attention; [`cce-run1.json`](../results/train/cce-run1.json), [`cce-gradckpt-run1.json`](../results/train/cce-gradckpt-run1.json)). Stock columns are the 3-run medians above.
+
+| setup | stock loss | our CCE | memory | speed |
+|---|---|---|---|---|
+| full 2,048 | 650 tok/s · 8.28 GiB | 486 tok/s · 7.31 GiB | −0.97 GiB | −25% |
+| full 4,096 | out of memory | 424 tok/s · 10.25 GiB, swaps | runs | – |
+| LoRA 4,096 | 803 tok/s · 8.87 GiB | 688 tok/s · 6.95 GiB | −1.92 GiB | −14% |
+| LoRA 8,192 | out of memory | 529 tok/s · 11.36 GiB, swaps | runs | – |
+| full 4,096 + grad ckpt | 437 tok/s · 6.54 GiB | 368 tok/s · 5.23 GiB | −1.31 GiB | −16% |
+| **full 8,192 + grad ckpt** | 325 tok/s · 8.98 GiB, **swaps** | 284 tok/s · **5.17 GiB, fits** | −3.81 GiB | −13% |
+| full 16,384 + grad ckpt | – | 196 tok/s · 6.33 GiB, swapped 361 MiB | – | – |
+| LoRA 8,192 + grad ckpt | 503 tok/s · 6.77 GiB | 457 tok/s · 3.19 GiB | −3.58 GiB | −9% |
+| **LoRA 16,384 + grad ckpt** | 329 tok/s · 11.89 GiB, **swaps** | 310 tok/s · **4.49 GiB, fits** | −7.40 GiB | −6% |
+| LoRA 32,768 + grad ckpt | – | over the sweep's 600 s limit; retried separately | – | – |
+
+- **Longest sequence that fits, with checkpointing:** full fine-tune 4,096 → **8,192**, LoRA 8,192 → **16,384**.
+- With CCE, peak memory barely grows with length: full fine-tune 5.36 / 5.23 / 5.17 GiB at 2k / 4k / 8k. The logits were the part that grew.
+- **Cost:** 6–25% speed, smaller at long lengths. The head kernels are untuned; a knob sweep is running.
+- **Full 16k** peaks at only 6.33 GiB but swapped 361 MiB, against our 256 MiB limit. By then the machine held 2.7 GB of swap from the night's runs, so this needs a re-test on a fresh boot.
 
 ## Is training memory-bound or compute-bound?
 
