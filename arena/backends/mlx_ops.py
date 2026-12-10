@@ -18,9 +18,11 @@ class MLXOps(MLXMixin, Backend):
     label = "MLX built-in ops"
     kind = "framework"
     kernels = ("rmsnorm", "softmax", "silu_mul", "gemv", "gemm", "q4_gemv", "attention_decode",
-               "softmax_bwd", "rmsnorm_bwd", "cross_entropy", "adamw_step", "linear_bwd")
+               "softmax_bwd", "rmsnorm_bwd", "cross_entropy", "adamw_step", "linear_bwd",
+               "linear_cross_entropy")
     notes = {
-        "rmsnorm_bwd": "mx.vjp of mx.fast.rms_norm (fwd+bwd)",
+        "linear_cross_entropy": "naive: mx.value_and_grad of CE(h @ W.T), full [T, V] logits",
+        "rmsnorm_bwd": "mx.vjp of mx.fast.rms_norm (forward output unused, so lazily never computed)",
         "cross_entropy": "mx.value_and_grad (fwd+bwd)",
     }
 
@@ -81,6 +83,16 @@ class MLXOps(MLXMixin, Backend):
                 p = p - h["lr"] * (m / float(bc1)) / (mx.sqrt(v / float(bc2)) + h["eps"])
                 return p, m, v
             fn = lambda: dict(zip(("p", "m", "v"), step(a["p"], a["g"], a["m"], a["v"])))
+        elif k == "linear_cross_entropy":
+            t = a["targets"]
+
+            def lce(h, W):
+                return mx.mean(nn.losses.cross_entropy(h @ W.T, t))
+            vg = mx.compile(mx.value_and_grad(lce, argnums=(0, 1)))
+
+            def fn():
+                loss, (dh, dW) = vg(a["h"], a["W"])
+                return {"loss": loss, "dh": dh, "dW": dW}
         elif k == "linear_bwd":
             fn = lambda: {"dx": a["dy"] @ a["W"], "dW": a["dy"].T @ a["x"]}
         else:

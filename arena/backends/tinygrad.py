@@ -17,10 +17,11 @@ class TinygradBackend(Backend):
     label = "tinygrad (METAL, TinyJit)"
     kind = "third_party"
     kernels = ("rmsnorm", "softmax", "silu_mul", "gemv", "gemm", "q4_gemv", "attention_decode",
-               "softmax_bwd", "rmsnorm_bwd", "cross_entropy", "adamw_step", "linear_bwd")
+               "softmax_bwd", "rmsnorm_bwd", "cross_entropy", "adamw_step", "linear_bwd",
+               "linear_cross_entropy")
     notes = {
         "q4_gemv": "naive: dequantize then matmul (tinygrad fuses what it can)",
-        "rmsnorm_bwd": "tinygrad autograd (fwd+bwd)",
+        "rmsnorm_bwd": "tinygrad Tensor.gradient (lazy; forward output itself not realized)",
         "cross_entropy": "tinygrad autograd (fwd+bwd)",
     }
 
@@ -107,6 +108,12 @@ class TinygradBackend(Backend):
                 p = p - h["lr"] * (m / bc1) / ((v / bc2).sqrt() + h["eps"])
                 return {"p": p, "m": m, "v": v}
             args = (t["p"], t["g"], t["m"], t["v"])
+        elif k == "linear_cross_entropy":
+            def f(h, W, targets):
+                loss = (h @ W.T).sparse_categorical_crossentropy(targets)
+                dh, dW = loss.gradient(h, W)
+                return {"loss": loss, "dh": dh, "dW": dW}
+            args = (t["h"], t["W"], t["targets"])
         elif k == "linear_bwd":
             f, args = (lambda x, W, dy: {"dx": dy @ W, "dW": dy.T @ x}), (t["x"], t["W"], t["dy"])
         else:

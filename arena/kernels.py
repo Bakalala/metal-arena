@@ -28,7 +28,7 @@ class KernelSpec:
     reference: Callable[[Dict[str, np.ndarray], dict], Dict[str, np.ndarray]]
     flops: Callable[[dict], float]
     bytes: Callable[[dict], float]
-    tol: Dict[str, Tuple[float, float]]  # output name -> (rtol, atol); "*" = default
+    tol: Dict[str, tuple]  # output name -> (rtol, atol[, atol_is_relative_to_max_abs_ref]); "*" = default
     compute_dtype: str = "fp16"  # which compute ceiling applies
     large: Tuple[str, ...] = ()  # configs skipped unless --large
     outputs: Tuple[str, ...] = ("out",)
@@ -36,8 +36,12 @@ class KernelSpec:
     def inputs(self, cfg_name: str, seed: int = 0) -> Dict[str, np.ndarray]:
         return self.make_inputs(self.configs[cfg_name], seed)
 
-    def tolerance(self, out_name: str) -> Tuple[float, float]:
-        return self.tol.get(out_name, self.tol["*"])
+    def tolerance(self, out_name: str, ref=None) -> Tuple[float, float]:
+        t = self.tol.get(out_name, self.tol["*"])
+        rtol, atol = t[0], t[1]
+        if len(t) > 2 and t[2] and ref is not None and np.size(ref):
+            atol = atol * float(np.max(np.abs(ref)))
+        return rtol, atol
 
 
 REGISTRY: Dict[str, KernelSpec] = {}
@@ -412,6 +416,34 @@ register(KernelSpec(
     tol={"*": (2e-3, 2e-3)},
     compute_dtype="fp32",
     outputs=("dx", "dW"),
+))
+
+
+def linear_cross_entropy_ref(h, W, targets):
+    h, W = h.astype(F32), W.astype(F32)
+    ce = cross_entropy_ref(h @ W.T, targets)
+    dl = ce["dlogits"]
+    return {"loss": ce["loss"], "dh": dl @ W, "dW": dl.T @ h}
+
+
+register(KernelSpec(
+    name="linear_cross_entropy", category="training",
+    description="LM head + CE, fwd+bwd: h[T,D], W[V,D], targets -> mean loss, dh, dW, fp32",
+    configs={"quick": dict(T=64, D=64, V=1000), "V32k": dict(T=2048, D=2048, V=32000),
+             "T8k_V32k": dict(T=8192, D=2048, V=32000), "V128k": dict(T=2048, D=2048, V=128256)},
+    make_inputs=lambda c, s: {
+        "h": _rng(s).standard_normal((c["T"], c["D"])).astype(F32),
+        "W": (_rng(s + 1).standard_normal((c["V"], c["D"])) / np.sqrt(c["D"])).astype(F32),
+        "targets": _rng(s + 2).integers(0, c["V"], size=c["T"]).astype(np.int32),
+    },
+    reference=lambda i, c: linear_cross_entropy_ref(i["h"], i["W"], i["targets"]),
+    flops=lambda c: 6 * c["T"] * c["D"] * c["V"] + 6 * c["T"] * c["V"],
+    bytes=lambda c: 4 * (2 * c["T"] * c["D"] + 2 * c["V"] * c["D"] + c["T"] + 1),
+    # gradients are ~1e-5; atol is relative to the largest reference value (third field)
+    tol={"*": (1e-3, 1e-4, True), "loss": (1e-4, 1e-5)},
+    compute_dtype="fp32",
+    large=("T8k_V32k", "V128k"),
+    outputs=("loss", "dh", "dW"),
 ))
 
 

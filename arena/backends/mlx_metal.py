@@ -245,7 +245,13 @@ class MLXMetal(MLXMixin, Backend):
     name = "mlx_metal"
     label = "Ours: hand-written Metal (mx.fast.metal_kernel)"
     kind = "ours"
-    kernels = ("rmsnorm", "softmax", "silu_mul", "softmax_bwd", "rmsnorm_bwd", "cross_entropy", "adamw_step")
+    kernels = ("rmsnorm", "softmax", "silu_mul", "softmax_bwd", "rmsnorm_bwd", "cross_entropy", "adamw_step",
+               "linear_cross_entropy")
+    notes = {
+        "linear_cross_entropy": "fused: chunks of FLCE_CHUNK tokens; MLX matmuls + our CE kernel per chunk; "
+                                "only a [chunk, V] slab of logits is ever live",
+    }
+    FLCE_CHUNK = 256  # swept 256/512/1024/2048: 256 was fastest and smallest (V32k and T8k)
 
     def available(self):
         return mlx_available()
@@ -317,9 +323,51 @@ class MLXMetal(MLXMixin, Backend):
                                grid=(n4, 1, 1), threadgroup=(TPB, 1, 1),
                                output_shapes=[(N,)] * 3, output_dtypes=[mx.float32] * 3)
                 return {"p": p, "m": m, "v": v}
+        elif k == "linear_cross_entropy":
+            fn = self._linear_cross_entropy(cfg, a, self.FLCE_CHUNK)
         else:
             raise NotImplementedError(k)
         return self.wrap(fn)
+
+    @staticmethod
+    def _linear_cross_entropy(cfg, a, chunk):
+        """Fused linear + cross-entropy, forward and backward.
+
+        For each chunk of tokens: logits = h_c @ W^T (MLX matmul), then our CE
+        kernel turns them into per-row losses and dlogits = (softmax - onehot)/T,
+        then dh_c = dlogits @ W and dW += dlogits^T @ h_c. Evaluating per chunk
+        bounds memory to one [chunk, V] slab of logits plus its gradient,
+        instead of the full [T, V] tensor (and its gradient) of the naive version.
+        """
+        import mlx.core as mx
+
+        T, D, V = cfg["T"], cfg["D"], cfg["V"]
+        assert V % 4 == 0
+        kern = _kernel("cross_entropy", ["logits", "targets"], ["loss_rows", "dlogits"], CROSS_ENTROPY)
+        h, W, tg = a["h"], a["W"], a["targets"]
+
+        def fn():
+            dW = None
+            dh_parts, loss_parts = [], []
+            for s0 in range(0, T, chunk):
+                h_c = h[s0:s0 + chunk]
+                c = h_c.shape[0]
+                logits = h_c @ W.T
+                rows, g = kern(inputs=[logits, tg[s0:s0 + chunk]], template=[("V", V), ("T", T)],
+                               grid=(c * TPB, 1, 1), threadgroup=(TPB, 1, 1),
+                               output_shapes=[(c,), (c, V)], output_dtypes=[mx.float32, mx.float32])
+                dh_c = g @ W
+                # first chunk: plain matmul (accumulating into mx.zeros would keep a
+                # second [V, D] buffer alive); later chunks: addmm, whose input
+                # buffer MLX donates to the output, so dW is updated in place
+                dW = g.T @ h_c if dW is None else mx.addmm(dW, g.T, h_c)
+                mx.eval(dW, dh_c, rows)  # free this chunk's [chunk, V] slabs before the next
+                dh_parts.append(dh_c)
+                loss_parts.append(rows)
+            loss = mx.concatenate(loss_parts).mean()
+            return {"loss": loss, "dh": mx.concatenate(dh_parts, axis=0), "dW": dW}
+
+        return fn
 
 
 BACKEND = MLXMetal()

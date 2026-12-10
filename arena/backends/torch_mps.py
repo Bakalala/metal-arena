@@ -29,6 +29,33 @@ class TorchBase(Backend):
 
         torch.mps.synchronize()
 
+    def peak_memory(self, run):
+        """Peak live MPS allocation during one call, sampled after every
+        dispatched aten op (when that op's inputs and output are both alive).
+        torch.mps has no peak counter; driver_allocated_memory sits on a
+        pre-reserved heap and doesn't move."""
+        import torch
+        from torch.utils._python_dispatch import TorchDispatchMode
+
+        class _Peak(TorchDispatchMode):
+            peak = 0
+
+            def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+                out = func(*args, **(kwargs or {}))
+                self.peak = max(self.peak, torch.mps.current_allocated_memory())
+                return out
+
+        torch.mps.synchronize()
+        torch.mps.empty_cache()
+        base = torch.mps.current_allocated_memory()
+        mode = _Peak()
+        with mode:
+            out = run()
+        torch.mps.synchronize()
+        peak = max(mode.peak, torch.mps.current_allocated_memory()) - base
+        del out
+        return peak, "torch: peak of current_allocated_memory sampled after each aten op (outputs included)"
+
     def to_numpy(self, outputs):
         import torch
 
@@ -113,13 +140,20 @@ class TorchBase(Backend):
                 p = p - h["lr"] * (m / bc1) / (torch.sqrt(v / bc2) + h["eps"])
                 return {"p": p, "m": m, "v": v}
             return step, (t["p"], t["g"], t["m"], t["v"])
+        if k == "linear_cross_entropy":
+            def lce(h, W, targets):
+                loss, vjp = torch.func.vjp(lambda a, b: F.cross_entropy(F.linear(a, b), targets), h, W)
+                dh, dW = vjp(torch.ones_like(loss))
+                return {"loss": loss, "dh": dh, "dW": dW}
+            return lce, (t["h"], t["W"], t["targets"].long())
         if k == "linear_bwd":
             return (lambda x, W, dy: {"dx": dy @ W, "dW": dy.t() @ x}), (t["x"], t["W"], t["dy"])
         raise NotImplementedError(k)
 
 
 ALL = ("rmsnorm", "softmax", "silu_mul", "gemv", "gemm", "q4_gemv", "attention_decode",
-       "softmax_bwd", "rmsnorm_bwd", "cross_entropy", "adamw_step", "linear_bwd")
+       "softmax_bwd", "rmsnorm_bwd", "cross_entropy", "adamw_step", "linear_bwd",
+       "linear_cross_entropy")
 
 
 class TorchMPS(TorchBase):
@@ -129,8 +163,9 @@ class TorchMPS(TorchBase):
     kernels = ALL
     notes = {
         "q4_gemv": "naive: dequantize then matmul (no fused kernel for this format)",
-        "rmsnorm_bwd": "torch.func.vjp of F.rms_norm (fwd+bwd)",
+        "rmsnorm_bwd": "autograd backward of F.rms_norm on a saved graph (backward only)",
         "cross_entropy": "torch.func.vjp of F.cross_entropy (fwd+bwd)",
+        "linear_cross_entropy": "naive: torch.func.vjp of F.cross_entropy(F.linear(h, W)), full [T, V] logits",
         "adamw_step": "torch._fused_adamw_ (what AdamW(fused=True) calls)",
     }
 
@@ -140,8 +175,28 @@ class TorchMPS(TorchBase):
         t = self.to_dev(inputs)
         if spec.name == "adamw_step" and hasattr(torch, "_fused_adamw_"):
             return self._fused_adamw(t)
+        if spec.name == "rmsnorm_bwd":
+            return self._rmsnorm_bwd_saved_graph(cfg, t)
         fn, args = self.build_fns(cfg, t, spec.name)
         return lambda: fn(*args)
+
+    @staticmethod
+    def _rmsnorm_bwd_saved_graph(cfg, t):
+        """Backward only, as in a training step: the forward runs once here,
+        autograd keeps what it saved, and each call runs just the backward."""
+        import torch
+        import torch.nn.functional as F
+
+        xr = t["x"].detach().requires_grad_()
+        wr = t["w"].detach().requires_grad_()
+        y = F.rms_norm(xr, (cfg["D"],), wr, EPS)
+        dy = t["dy"]
+
+        def run():
+            dx, dw = torch.autograd.grad(y, (xr, wr), dy, retain_graph=True)
+            return {"dx": dx, "dw": dw}
+
+        return run
 
     @staticmethod
     def _fused_adamw(t):

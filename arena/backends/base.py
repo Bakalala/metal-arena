@@ -45,6 +45,11 @@ class Backend:
     def to_numpy(self, outputs) -> Dict[str, np.ndarray]:
         raise NotImplementedError
 
+    def peak_memory(self, run):
+        """Extra device memory one call of run() needs, in bytes, as
+        (bytes, method) or None if this backend can't measure it."""
+        return None
+
 
 class UnavailableBackend(Backend):
     """Placeholder for a backend we tried and could not make work (yet)."""

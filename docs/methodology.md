@@ -10,7 +10,7 @@ For every (kernel, shape config, backend):
    - **Memory hygiene.** After every (kernel, config, backend), MLX's and PyTorch's buffer caches are released. Without this, on a 16 GB Mac later rows ran 2–4× slower from memory pressure.
 3. **Roofline.** `ideal = max(bytes / peak_bandwidth, flops / peak_flops)`, and `% of roofline = ideal / measured`. 100% means the kernel runs at the measured hardware limit.
 
-Inputs are uploaded to the device once, in `prepare()`, outside timing. Outputs are freshly allocated per call by every framework backend (that's what frameworks do). The Triton and numba-style backends write into buffers allocated once in `prepare()`, which is how those kernels are normally launched.
+Inputs are uploaded to the device once, in `prepare()`, outside timing. Outputs are freshly allocated per call by the MLX, PyTorch, tinygrad and Triton backends (through each framework's caching allocator). TileLang and numba-metal write into buffers allocated once in `prepare()`: numba-metal allocates a new Metal buffer per allocation, so per-call allocation would mostly measure that. Those two backends only cover inference kernels, and they have no memory number.
 
 ## Dispatch overhead is included on purpose
 
@@ -27,6 +27,16 @@ Two extra numbers are recorded per result so that the queuing method can't hide 
 - `latency_s`: one isolated call (launch + wait, nothing else queued). This is the worst case for every backend.
 - `marginal_s`: the extra time per extra queued call, from timing `inner` vs `inner/4` calls. It should be close to the median per-call time. If repeated calls were being deduplicated or cached, extra calls would be nearly free; rows where `marginal_s` is under half the median are flagged `⚠non-linear` in the report.
 
+**Decode configs measure overhead, not bandwidth.** A one-token RMSNorm moves 8 KB; even rotated over 64 copies, its inputs stay in the system-level cache. Its "% of roofline" is therefore a measure of how much per-call overhead a backend adds, not of bandwidth, and decode configs are excluded from the medians quoted in the README.
+
+## Peak memory
+
+For every result we also record the extra device memory one call needs (`memory.peak_extra_bytes`, outputs included, inputs excluded):
+
+- **MLX:** `mx.get_peak_memory()` minus active memory before the call, after `mx.clear_cache()` and `mx.reset_peak_memory()`.
+- **PyTorch eager and Triton (torch tensors):** torch's MPS backend has no peak counter, and `driver_allocated_memory()` sits on a pre-reserved heap that doesn't move. So we sample `torch.mps.current_allocated_memory()` after every dispatched aten op (a `TorchDispatchMode`), when each op's inputs and output are both alive, and take the max.
+- **torch.compile, tinygrad, TileLang, numba-metal:** not measured. Compiled code allocates outside Python dispatch, so the sampling above would miss it.
+
 ## Bytes and FLOPs
 
 `bytes(cfg)` is the **minimal** DRAM traffic: every input read once and every output written once. A kernel that re-reads its input (e.g. a two-pass softmax over a row that doesn't fit in cache) pays for that in a lower roofline %, which is the point. `flops(cfg)` counts useful arithmetic (2·M·N·K for a matmul, ~1 per elementwise op, exp = 1). Every kernel in the suite except `gemm`, `linear_bwd` and long-context attention is memory-bound on Apple Silicon, so their roofline is set by bandwidth.
@@ -42,7 +52,9 @@ Measured once per run and stored in the results JSON:
 
 ## Framework backward passes
 
-For `rmsnorm_bwd` and `cross_entropy`, the framework backends use their own autodiff on the forward function (`mx.vjp` / `mx.value_and_grad`, `torch.func.vjp`, tinygrad's `Tensor.gradient`). Each timed call therefore includes the forward recomputation autodiff needs. Our hand-written backward kernels recompute what they need too (e.g. `rstd` from `x`) and read `x`, `w`, `dy` once. Both sides start from the same inputs and produce the same outputs, so this is the realistic comparison for a training step. `softmax_bwd` takes the saved softmax output `y`, so framework backends use the softmax-backward formula directly (PyTorch: `torch._softmax_backward_data`, the kernel its autograd calls).
+`rmsnorm_bwd` is **backward only**, as in a training step where the forward has already run. PyTorch eager runs `F.rms_norm` once in `prepare()` and each timed call is `torch.autograd.grad(..., retain_graph=True)` on that saved graph. MLX uses `mx.vjp` of `mx.fast.rms_norm`; its forward output is never used, so lazy evaluation never computes it (checked: `vjp` alone 1.48 ms vs forward + `vjp` 2.13 ms). `torch.compile` compiles a `torch.func.vjp` whose forward output is dead code. Our kernel recomputes `rstd` from `x`, as fused backward kernels do. An earlier version timed PyTorch eager's forward too; fixing that moved it from 14.9 ms to about 10.6 ms.
+
+`cross_entropy` is defined as fused forward + backward (loss and dlogits from logits), so every backend times both. `softmax_bwd` takes the saved softmax output `y`, so framework backends use the softmax-backward formula directly (PyTorch: `torch._softmax_backward_data`, the kernel its autograd calls).
 
 AdamW uses the exact PyTorch formula with bias correction in every backend (MLX's own `optim.AdamW` disables bias correction by default). The PyTorch eager backend calls `torch._fused_adamw_`, the fused kernel behind `AdamW(fused=True)`.
 

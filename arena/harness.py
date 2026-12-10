@@ -49,7 +49,7 @@ def check(spec: KernelSpec, got: Dict[str, np.ndarray], ref: Dict[str, np.ndarra
             else None
         if g is None:
             return {"passed": False, "error": f"output {name!r} has shape {np.shape(got[name])}, want {r.shape}"}
-        rtol, atol = spec.tolerance(name)
+        rtol, atol = spec.tolerance(name, r)
         finite = bool(np.all(np.isfinite(g)))
         err = float(np.max(np.abs(g - r))) if r.size else 0.0
         passed = finite and bool(np.allclose(g, r, rtol=rtol, atol=atol))
@@ -180,6 +180,13 @@ def bench_one(spec: KernelSpec, cfg_name: str, backend, ceilings=None, timing=Tr
         res["correctness"] = chk
         if not chk["passed"]:
             return {**res, "status": "incorrect"}
+        try:
+            release_caches()
+            pm = backend.peak_memory(run)
+            if pm is not None:
+                res["memory"] = {"peak_extra_bytes": int(pm[0]), "method": pm[1]}
+        except Exception as e:  # memory probing must never fail a result
+            res["memory"] = {"error": f"{type(e).__name__}: {e}"}
         if timing:
             in_bytes = sum(v.nbytes for v in inputs.values())
             copies = 1 if in_bytes >= ROTATE_BYTES else min(MAX_COPIES, -(-ROTATE_BYTES // max(in_bytes, 1)))

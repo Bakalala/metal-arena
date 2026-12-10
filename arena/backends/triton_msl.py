@@ -17,8 +17,8 @@ the main config of each kernel on an M4; num_warps matters a lot on this port
 (up to 10x on loop-heavy kernels).
 
 Kernels are plain Triton source (the same code would run on the CUDA/ROCm
-backends). Outputs are allocated once in `prepare`, so `run()` is just the
-kernel launch (Triton's Python launcher overhead included).
+backends). Like every other backend, `run()` allocates its outputs
+(through PyTorch's caching allocator) and launches the kernel.
 """
 
 from __future__ import annotations
@@ -125,13 +125,18 @@ def _kernels():
         tgt = tl.load(t_ptr + row)
         m = -float("inf")
         s = 0.0
+        xt = 0.0
         for start in range(0, V, BLOCK):
             offs = start + tl.arange(0, BLOCK)
             x = tl.load(base + offs, mask=offs < V, other=-float("inf"))
             m_new = tl.maximum(m, tl.max(x, axis=0))
             s = s * tl.exp(m - m_new) + tl.sum(tl.exp(x - m_new), axis=0)
             m = m_new
-        xt = tl.load(base + tgt)
+            # Pick up the target logit during this pass rather than with a
+            # separate load: when grad_ptr aliases logits_ptr (in-place use in
+            # linear_cross_entropy), Triton assumes no aliasing and may move a
+            # later load past the gradient stores.
+            xt += tl.sum(tl.where(offs == tgt, x, 0.0), axis=0)
         tl.store(loss_ptr + row, m + tl.log(s) - xt)
         for start in range(0, V, BLOCK):
             offs = start + tl.arange(0, BLOCK)
@@ -171,13 +176,16 @@ class TritonMSL(TorchBase):
     label = f"Triton (Metal port: {PORT})"
     kind = "third_party"
     kernels = ("softmax", "rmsnorm", "gemv", "silu_mul",
-               "softmax_bwd", "rmsnorm_bwd", "cross_entropy", "adamw_step")
+               "softmax_bwd", "rmsnorm_bwd", "cross_entropy", "adamw_step", "linear_cross_entropy")
+    FLCE_CHUNK = 512  # swept 256/512/1024: 512 balances time and memory
     notes = {
         "softmax": "one program per row, whole row in one block",
         "rmsnorm": "one program per row, whole row in one block",
         "gemv": "BN=32 rows x BK=128 tile per program, fp32 accumulate",
         "rmsnorm_bwd": "Liger-style row kernel + dw partials (1 row/program was fastest here)",
         "cross_entropy": "Liger-style: online max/sum-exp, then gradient pass (256-wide blocks)",
+        "linear_cross_entropy": "Liger-style fused: chunks of FLCE_CHUNK tokens; torch matmuls + Triton CE "
+                                "kernel writing dlogits in place over the logits chunk",
     }
 
     def available(self):
@@ -213,47 +221,47 @@ class TritonMSL(TorchBase):
         if k == "softmax":
             R, C = cfg["R"], cfg["C"]
             x = t["x"]
-            out = torch.empty_like(x)
             fn, B = K["softmax"], K["next_pow2"](C)
 
             def run():
+                out = torch.empty_like(x)
                 fn[(R,)](x, out, C, BLOCK=B, num_warps=16)
                 return {"out": out}
         elif k == "rmsnorm":
             T, D = cfg["T"], cfg["D"]
             x, w = t["x"], t["w"]
-            out = torch.empty_like(x)
             fn, B = K["rmsnorm"], K["next_pow2"](D)
 
             def run():
+                out = torch.empty_like(x)
                 fn[(T,)](x, w, out, D, EPS, BLOCK=B, num_warps=4)
                 return {"out": out}
         elif k == "gemv":
             N, Kd = cfg["N"], cfg["K"]
             W, x = t["W"], t["x"]
-            out = torch.empty(N, dtype=torch.float16, device="mps")
             fn, BN, BK = K["gemv"], 32, 128
             grid = (K["cdiv"](N, BN),)
 
             def run():
+                out = torch.empty(N, dtype=torch.float16, device="mps")
                 fn[grid](W, x, out, N, Kd, BN=BN, BK=BK, num_warps=2)
                 return {"out": out}
         elif k == "silu_mul":
             g, u = t["g"], t["u"]
             n = g.numel()
-            out = torch.empty_like(g)
             fn, grid = K["silu_mul"], (K["cdiv"](n, 1024),)
 
             def run():
+                out = torch.empty_like(g)
                 fn[grid](g, u, out, n, BLOCK=1024, num_warps=16)
                 return {"out": out}
         elif k == "softmax_bwd":
             R, C = cfg["R"], cfg["C"]
             y, dy = t["y"], t["dy"]
-            dx = torch.empty_like(y)
             fn, B = K["softmax_bwd"], K["next_pow2"](C)
 
             def run():
+                dx = torch.empty_like(y)
                 fn[(R,)](y, dy, dx, C, BLOCK=B, num_warps=32)
                 return {"dx": dx}
         elif k == "rmsnorm_bwd":
@@ -261,33 +269,52 @@ class TritonMSL(TorchBase):
             RPP = 1
             nb = K["cdiv"](T, RPP)
             x, w, dy = t["x"], t["w"], t["dy"]
-            dx = torch.empty_like(x)
-            part = torch.empty((nb, D), dtype=torch.float32, device="mps")
             fn, B = K["rmsnorm_bwd"], K["next_pow2"](D)
 
             def run():
+                dx = torch.empty_like(x)
+                part = torch.empty((nb, D), dtype=torch.float32, device="mps")
                 fn[(nb,)](x, w, dy, dx, part, T, D, EPS, RPP=RPP, BLOCK=B, num_warps=32)
                 return {"dx": dx, "dw": part.sum(0)}
         elif k == "cross_entropy":
             T, V = cfg["T"], cfg["V"]
             logits, tg = t["logits"], t["targets"]
-            rows = torch.empty(T, dtype=torch.float32, device="mps")
-            grad = torch.empty_like(logits)
             fn = K["cross_entropy"]
 
             def run():
+                rows = torch.empty(T, dtype=torch.float32, device="mps")
+                grad = torch.empty_like(logits)
                 fn[(T,)](logits, tg, rows, grad, T, V, BLOCK=256, num_warps=8)
                 return {"loss": rows.mean(), "dlogits": grad}
         elif k == "adamw_step":
             N = cfg["N"]
             h = [float(v) for v in adamw_scalars()]
             p, g, m, v = t["p"], t["g"], t["m"], t["v"]
-            po, mo, vo = (torch.empty_like(p) for _ in range(3))
             fn, grid = K["adamw_step"], (K["cdiv"](N, 512),)
 
             def run():
+                po, mo, vo = (torch.empty_like(p) for _ in range(3))
                 fn[grid](p, g, m, v, po, mo, vo, N, *h, BLOCK=512, num_warps=16)
                 return {"p": po, "m": mo, "v": vo}
+        elif k == "linear_cross_entropy":
+            T, D, V = cfg["T"], cfg["D"], cfg["V"]
+            h, W, tg = t["h"], t["W"], t["targets"]
+            fn, chunk = K["cross_entropy"], self.FLCE_CHUNK
+
+            def run():
+                dW = torch.zeros_like(W)
+                dh = torch.empty_like(h)
+                rows = torch.empty(T, dtype=torch.float32, device="mps")
+                for s0 in range(0, T, chunk):
+                    h_c = h[s0:s0 + chunk]
+                    c = h_c.shape[0]
+                    logits = h_c @ W.T  # [c, V]
+                    # loss rows + dlogits, written in place over the logits chunk
+                    fn[(c,)](logits, tg[s0:s0 + chunk], rows[s0:s0 + chunk], logits, T, V,
+                             BLOCK=256, num_warps=8)
+                    torch.mm(logits, W, out=dh[s0:s0 + chunk])
+                    dW.addmm_(logits.T, h_c)
+                return {"loss": rows.mean(), "dh": dh, "dW": dW}
         else:
             raise NotImplementedError(k)
         torch.mps.synchronize()
