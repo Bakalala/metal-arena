@@ -1,0 +1,8 @@
+{"T": 1024, "impl": "sdpa_causal", "part": "fwd", "module": "attention", "layout": "model", "config": "", "ms": 2.0385830430313945, "peak_extra_mib": 4.0}
+{"T": 1024, "impl": "sdpa_causal", "part": "fwd_bwd", "module": "attention", "layout": "model", "config": "", "ms": 11.057666968554258, "peak_extra_mib": 0.0}
+{"T": 2048, "impl": "sdpa_causal", "part": "fwd", "module": "attention", "layout": "model", "config": "", "ms": 6.530874990858138, "peak_extra_mib": 8.0}
+{"T": 2048, "impl": "sdpa_causal", "part": "fwd_bwd", "module": "attention", "layout": "model", "config": "", "ms": 33.707416034303606, "peak_extra_mib": 8.0}
+{"T": 4096, "impl": "sdpa_causal", "part": "fwd", "module": "attention", "layout": "model", "config": "", "ms": 23.662291932851076, "peak_extra_mib": 16.0}
+{"T": 4096, "impl": "sdpa_causal", "part": "fwd_bwd", "module": "attention", "layout": "model", "config": "", "ms": 114.00616599712521, "peak_extra_mib": 16.0}
+{"T": 8192, "impl": "sdpa_causal", "part": "fwd", "module": "attention", "layout": "model", "config": "", "ms": 90.75320896226913, "peak_extra_mib": 96.00049209594727}
+{"T": 8192, "impl": "sdpa_causal", "part": "fwd_bwd", "module": "attention", "layout": "model", "config": "", "ms": 416.4803330786526, "peak_extra_mib": 64.00048828125}

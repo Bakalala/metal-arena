@@ -1,0 +1,8 @@
+{"T": 1024, "impl": "ours_causal", "part": "fwd", "module": "attention_dev", "layout": "model", "config": "strided=True", "ms": 2.2962921066209674, "peak_extra_mib": 4.0}
+{"T": 1024, "impl": "ours_causal", "part": "fwd_bwd", "module": "attention_dev", "layout": "model", "config": "strided=True", "ms": 7.460250053554773, "peak_extra_mib": 24.125492095947266}
+{"T": 2048, "impl": "ours_causal", "part": "fwd", "module": "attention_dev", "layout": "model", "config": "strided=True", "ms": 6.440208991989493, "peak_extra_mib": 8.0}
+{"T": 2048, "impl": "ours_causal", "part": "fwd_bwd", "module": "attention_dev", "layout": "model", "config": "strided=True", "ms": 27.575791929848492, "peak_extra_mib": 32.125}
+{"T": 4096, "impl": "ours_causal", "part": "fwd", "module": "attention_dev", "layout": "model", "config": "strided=True", "ms": 23.95841700490564, "peak_extra_mib": 48.000492095947266}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "module": "attention_dev", "layout": "model", "config": "strided=True", "ms": 110.79445900395513, "peak_extra_mib": 96.75049209594727}
+{"T": 8192, "impl": "ours_causal", "part": "fwd", "module": "attention_dev", "layout": "model", "config": "strided=True", "ms": 91.09050000552088, "peak_extra_mib": 96.00049209594727}
+{"T": 8192, "impl": "ours_causal", "part": "fwd_bwd", "module": "attention_dev", "layout": "model", "config": "strided=True", "ms": 418.43333293218166, "peak_extra_mib": 32.5}

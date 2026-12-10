@@ -1,0 +1,8 @@
+{"T": 1024, "impl": "ours_causal", "part": "fwd", "module": "attention_dev", "layout": "model", "config": "fwd=own,dq_mode=atomic,dkv_kvtg=1,strided=True", "ms": 2.2167919669300318, "peak_extra_mib": 0.0}
+{"T": 1024, "impl": "ours_causal", "part": "fwd_bwd", "module": "attention_dev", "layout": "model", "config": "fwd=own,dq_mode=atomic,dkv_kvtg=1,strided=True", "ms": 6.337250000797212, "peak_extra_mib": 20.125003814697266}
+{"T": 2048, "impl": "ours_causal", "part": "fwd", "module": "attention_dev", "layout": "model", "config": "fwd=own,dq_mode=atomic,dkv_kvtg=1,strided=True", "ms": 6.675000069662929, "peak_extra_mib": 24.125}
+{"T": 2048, "impl": "ours_causal", "part": "fwd_bwd", "module": "attention_dev", "layout": "model", "config": "fwd=own,dq_mode=atomic,dkv_kvtg=1,strided=True", "ms": 23.76962499693036, "peak_extra_mib": 16.125}
+{"T": 4096, "impl": "ours_causal", "part": "fwd", "module": "attention_dev", "layout": "model", "config": "fwd=own,dq_mode=atomic,dkv_kvtg=1,strided=True", "ms": 24.123792070895433, "peak_extra_mib": 48.250492095947266}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "module": "attention_dev", "layout": "model", "config": "fwd=own,dq_mode=atomic,dkv_kvtg=1,strided=True", "ms": 92.21916703972965, "peak_extra_mib": 64.50049591064453}
+{"T": 8192, "impl": "ours_causal", "part": "fwd", "module": "attention_dev", "layout": "model", "config": "fwd=own,dq_mode=atomic,dkv_kvtg=1,strided=True", "ms": 93.29795907251537, "peak_extra_mib": 96.50000381469727}
+{"T": 8192, "impl": "ours_causal", "part": "fwd_bwd", "module": "attention_dev", "layout": "model", "config": "fwd=own,dq_mode=atomic,dkv_kvtg=1,strided=True", "ms": 366.281499969773, "peak_extra_mib": 65.00000762939453}

@@ -25,3 +25,4 @@ Raw JSON from the training benchmarks. `summary.md` is generated from these by `
 - `head-mem-run1.jsonl`: the attention tests ran during it. Its peak-memory column is per-process and unaffected; its `ms` column is not reliable.
 - A strided-kernel timing run was contaminated the same way. It was discarded and re-run.
 | `head-mem-run1.jsonl`, `head-mem-seq-run1.jsonl` | LM head + loss alone: extra peak memory for naive, chunked (PR #1983 pattern) and sequential (`mx.depends`) | `arena/head_mem.py` |
+| `attn-strided-{mlx,best-on,best-off,default-on,default-off}-run*.jsonl` | strided reads vs copying inputs first, in mlx-lm's layout, 3 runs | `arena/attn_probe.py --layout model --module attention_dev` |

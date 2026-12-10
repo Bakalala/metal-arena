@@ -188,7 +188,20 @@ Every round gives the same sign and nearly the same size.
 | 4,096 | 113.6 ms | 103.5 ms | 1.10× |
 | 8,192 | 414.9 ms | 404.5 ms | 1.03× |
 
-Both get slower than with contiguous inputs; ours by 8–9 ms at 4,096 (95.3 → 103.5). `mx.fast.metal_kernel` copies non-contiguous inputs by default. Reading strided inputs directly is the next cheap win.
+Both get slower than with contiguous inputs; ours by 8–9 ms at 4,096 (95.3 → 103.5). `mx.fast.metal_kernel` copies non-contiguous inputs by default.
+
+**Reading strided inputs directly** (`arena/attention_dev.py`, `strided=True`). MLX passes the real strides into the kernel when `ensure_row_contiguous=False`. Model layout, median of 3 ([`attn-strided-*-run*.jsonl`](../results/train/)):
+
+| T | MLX | best, copy | best, strided | first default, copy | first default, strided |
+|---|---|---|---|---|---|
+| 1,024 | 11.1 ms | 6.8 ms | 6.3 ms | 7.6 ms | 7.5 ms |
+| 2,048 | 33.5 ms | 24.6 ms | 23.8 ms | 27.3 ms | 27.6 ms |
+| 4,096 | 114.0 ms | 94.3 ms | 92.2 ms | 103.8 ms | 106.9 ms |
+| 8,192 | 416.4 ms | 364.0 ms | 366.3 ms | 407.2 ms | 418.4 ms |
+
+- **Small gain:** 2–7% of attention time at 1–4k for the current default, which is under 1% of a training step.
+- **Slower** with MLX's own forward (which still copies), and level at 8k.
+- **Not merged:** the gain doesn't pay for a second kernel set with gather fallbacks. The code stays in `arena/attention_dev.py`.
 
 **Variant sweep** (fwd+bwd, single run each, [`attn-variants-sweep.jsonl`](../results/train/attn-variants-sweep.jsonl)). In this sweep MLX took 107.0 ms at 4,096 tokens and 404.8 ms at 8,192; our default 98.0 and 393.2.
 - **Fastest:** our own forward that writes the logsumexp (`fwd="own"`), plus a single backward kernel that adds dQ with fp32 atomics (`dq_mode="atomic"`), with K staged once in threadgroup memory (`dkv_kvtg=1`). It does 5 matmul-sized products instead of 7 and took **93.1 ms and 368.9 ms**, 1.15× and 1.10× MLX. With 8 simdgroups (`dkv_nsg=8`): 92.9 and 365.5 ms.
