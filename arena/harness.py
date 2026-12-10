@@ -37,6 +37,29 @@ def swapped_out_bytes():
         return None
 
 
+def phys_footprint():
+    """(current, lifetime max) physical footprint of this process in bytes, or None.
+
+    macOS `proc_pid_rusage(RUSAGE_INFO_V4)`: what `footprint` and Activity Monitor's
+    "Memory" column count, including Metal buffers. It is larger than MLX's own
+    `get_peak_memory` (cached buffers, compiled kernels, the runtime): what the
+    machine actually has to hold."""
+    import ctypes
+    import os
+    import sys
+
+    if sys.platform != "darwin":
+        return None
+    try:
+        lib = ctypes.CDLL("/usr/lib/libproc.dylib")
+        buf = (ctypes.c_uint64 * 64)()  # rusage_info_v4: uuid (2 x u64) then u64 fields
+        if lib.proc_pid_rusage(os.getpid(), 4, ctypes.byref(buf)) != 0:
+            return None
+        return int(buf[2 + 7]), int(buf[2 + 28])  # ri_phys_footprint, ri_lifetime_max_phys_footprint
+    except Exception:
+        return None
+
+
 def release_caches():
     """Return framework buffer caches to the OS between benchmarks. Without
     this, MLX's and PyTorch's caching allocators keep every freed buffer, and on

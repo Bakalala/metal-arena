@@ -368,7 +368,26 @@ It works under `mx.compile`. Its bf16 gradients are at least as close to fp32 as
 - **The buffer cache isn't what swaps at 32k.** Turning it off changes nothing consistently, and speed is identical.
 - **Full 16,384 is confirmed** by a second clean run.
 - **A full fine-tune runs at 32,768 tokens** with an 8.52 GiB peak and steady step times (273 s each), but it swaps, so it doesn't count as fitting.
-- LoRA 32k swaps at a 6.65 GiB peak while full 16k doesn't at 6.02 GiB. A trace of swap-outs, compressor size and process footprint during a LoRA 32k step is running to see what pages out, and when.
+- LoRA 32k swaps at a 6.65 GiB peak while full 16k doesn't at 6.02 GiB; explained below (the buffer cache adds 2–3.5 GiB that the peak doesn't count). The "isn't the cause" verdict above was drawn from the swap counter alone and was wrong.
+
+**MLX's peak counter undercounts what the machine holds** ([`footprint.jsonl`](../results/train/footprint.jsonl), [`swap-trace-lora32k.tsv`](../results/train/swap-trace-lora32k.tsv)):
+- A 5-second trace of a LoRA 32k step showed the process's OS footprint at 9.3 GB during the steps and 10 GB in warmup. MLX reported a 6.71 GiB peak, and free memory fell to about 100 MiB.
+- Rows now record `footprint_peak_bytes`, the process's lifetime peak from `proc_pid_rusage`. This is what Activity Monitor counts, Metal buffers included.
+
+| run (both kernels + grad ckpt) | MLX buffer cache | tok/s | MLX peak | **OS footprint peak** | swapped |
+|---|---|---|---|---|---|
+| full 8,192 | default | 296 | 5.17 GiB | 7.40 GiB | 0 |
+| full 8,192 | off | 292 | 5.17 GiB | **5.46 GiB** | 0 |
+| full 16,384 | default | 200 | 6.02 GiB | 8.76 GiB | 371 MiB |
+| full 16,384 | off | 198 | 6.02 GiB | **6.34 GiB** | 0 |
+| LoRA 32,768 | default | 184 | 6.65 GiB | 10.11 GiB | 708 MiB |
+| LoRA 32,768 | off | 184 | 6.65 GiB | **7.08 GiB** | 0 |
+
+- **The gap is MLX's buffer cache.** MLX keeps freed buffers for reuse, and its peak counter doesn't include them. Turning the cache off (`--cache-limit-mb 0`, i.e. `mx.set_cache_limit(0)`) cuts the real footprint by 1.9–3.0 GiB at a 0–1.4% speed cost in these single runs.
+- This explains the earlier swap noise. At a "5–6 GiB" MLX peak, the machine was really holding 7–10 GiB.
+- Caveat: one earlier cache-off LoRA 32k run (`cache-limit.jsonl`) still swapped 716 MiB, so that configuration has 1 clean run out of 2.
+- Full 16,384 with the cache at its default has had 2 clean runs out of 3.
+- An interleaved 3-round A/B (cache default / off / 1 GiB) is running to pin down the speed cost.
 
 **Knob sweep, head + loss alone at 4,096 tokens** (one run per setting, [`cce-knobs.jsonl`](../results/train/cce-knobs.jsonl); stock: 877 ms frozen / 1,184 ms trained):
 - **Trained head: `bwd=atomic` is the one big lever.** 2,190 ms vs 3,051 ms default (−28%). It accumulates the head gradient with fp32 atomics in one kernel, so it does 4 products instead of 5 and isn't bitwise reproducible. Peak extra memory is 0.61 GiB vs 0.05 GiB, but still far below stock's 2.32 GiB.

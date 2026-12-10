@@ -99,9 +99,13 @@ def run_one(a):
     from mlx.utils import tree_flatten
     from mlx_lm.utils import maybe_set_recommended_wired_limit
 
-    from arena.harness import swapped_out_bytes
+    from arena.harness import phys_footprint, swapped_out_bytes
 
     maybe_set_recommended_wired_limit()
+    if a.cache_limit_mb is not None:
+        # MLX keeps freed buffers for reuse; its peak counter doesn't count them, but the OS
+        # does. Measured: 0 cuts the real footprint by 1.9-3.0 GiB at long lengths.
+        mx.set_cache_limit(int(a.cache_limit_mb * 2**20))
     if a.attn == "ours":
         use_our_attention(a.attn_config, a.attn_module)
     mx.random.seed(0)
@@ -158,7 +162,8 @@ def run_one(a):
         grad_checkpoint=a.grad_checkpoint, params=n_params, trainable_params=n_train,
         step_s_median=med, step_s_all=times, tokens_per_s=B * T / med,
         peak_bytes=mx.get_peak_memory(), static_bytes=static, warmup_s=warm_s,
-        loss_first=loss0, loss_last=loss, swapped_out_bytes=swapped,
+        loss_first=loss0, loss_last=loss, swapped_out_bytes=swapped, cache_limit_mb=a.cache_limit_mb,
+        footprint_peak_bytes=(phys_footprint() or (None, None))[1],  # process lifetime max, as the OS counts it
         fits=bool(swapped is not None and swapped < SWAP_LIMIT), status="ok",
     )
 
@@ -295,7 +300,7 @@ def sweep(a):
             for seq in [int(s) for s in a.seqs.split(",")]:
                 cmd = [sys.executable, "-m", "arena.train_step", "--mode", mode, "--loss", loss,
                        "--seq", str(seq), "--batch", str(a.batch), "--steps", str(a.steps),
-                       "--dtype", a.dtype] + (["--grad-checkpoint"] if a.grad_checkpoint else []) + ([] if a.compile else ["--no-compile"]) + ["--attn", a.attn] + (["--attn-config", a.attn_config] if a.attn_config else []) + ["--attn-module", a.attn_module]
+                       "--dtype", a.dtype] + (["--grad-checkpoint"] if a.grad_checkpoint else []) + ([] if a.compile else ["--no-compile"]) + ["--attn", a.attn] + (["--attn-config", a.attn_config] if a.attn_config else []) + ["--attn-module", a.attn_module] + ([] if a.cache_limit_mb is None else ["--cache-limit-mb", str(a.cache_limit_mb)])
                 t = time.perf_counter()
                 try:
                     p = subprocess.run(cmd, capture_output=True, text=True, timeout=a.timeout)
@@ -336,6 +341,7 @@ def main():
     p.add_argument("--attn", default="mlx", choices=["mlx", "ours"])
     p.add_argument("--attn-module", default="attention", help="arena.<module> for --attn ours")
     p.add_argument("--attn-config", default="", help="knobs for arena.attention, e.g. fwd=own,dq_mode=atomic")
+    p.add_argument("--cache-limit-mb", type=float, default=None, help="mx.set_cache_limit (MiB); default: MLX's")
     p.add_argument("--sweep", action="store_true")
     p.add_argument("--modes", default="full,lora")
     p.add_argument("--losses", default="mlx_lm")
