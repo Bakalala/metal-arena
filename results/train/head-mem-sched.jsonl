@@ -1,0 +1,24 @@
+{"T": 8192, "variant": "naive", "train_head": false, "ms": 1741.272708051838, "peak_extra_gib": 2.3183898963034153, "env": "MLX_BFS_MAX_WIDTH=1"}
+{"T": 8192, "variant": "naive", "train_head": true, "ms": 2487.1822089189664, "peak_extra_gib": 2.3183898963034153, "env": "MLX_BFS_MAX_WIDTH=1"}
+{"T": 8192, "variant": "chunked", "train_head": false, "ms": 2468.62812503241, "peak_extra_gib": 1.0787448845803738, "env": "MLX_BFS_MAX_WIDTH=1"}
+{"T": 8192, "variant": "chunked", "train_head": true, "ms": 3266.4964160649106, "peak_extra_gib": 4.837043758481741, "env": "MLX_BFS_MAX_WIDTH=1"}
+{"T": 8192, "variant": "sequential", "train_head": false, "ms": 2703.09395797085, "peak_extra_gib": 4.926421634852886, "env": "MLX_BFS_MAX_WIDTH=1"}
+{"T": 8192, "variant": "sequential", "train_head": true, "ms": 3657.52154099755, "peak_extra_gib": 5.3471980057656765, "env": "MLX_BFS_MAX_WIDTH=1"}
+{"T": 8192, "variant": "naive", "train_head": false, "ms": 1733.4011659258977, "peak_extra_gib": 2.3184514082968235, "env": "MLX_MAX_OPS_PER_BUFFER=8"}
+{"T": 8192, "variant": "naive", "train_head": true, "ms": 2477.558834012598, "peak_extra_gib": 2.3184204138815403, "env": "MLX_MAX_OPS_PER_BUFFER=8"}
+{"T": 8192, "variant": "chunked", "train_head": false, "ms": 2532.306957989931, "peak_extra_gib": 3.6622619554400444, "env": "MLX_MAX_OPS_PER_BUFFER=8"}
+{"T": 8192, "variant": "chunked", "train_head": true, "ms": 3277.878375025466, "peak_extra_gib": 6.917366042733192, "env": "MLX_MAX_OPS_PER_BUFFER=8"}
+{"T": 8192, "variant": "sequential", "train_head": false, "ms": 2682.2854169877246, "peak_extra_gib": 5.924406047910452, "env": "MLX_MAX_OPS_PER_BUFFER=8"}
+{"T": 8192, "variant": "sequential", "train_head": true, "ms": 3632.6654159929603, "peak_extra_gib": 8.98425293341279, "env": "MLX_MAX_OPS_PER_BUFFER=8"}
+{"T": 8192, "variant": "naive", "train_head": false, "ms": 1721.5090000536293, "peak_extra_gib": 4.6368107832968235, "env": "MLX_MAX_MB_PER_BUFFER=256"}
+{"T": 8192, "variant": "naive", "train_head": true, "ms": 2481.8943339632824, "peak_extra_gib": 2.3184204138815403, "env": "MLX_MAX_MB_PER_BUFFER=256"}
+{"T": 8192, "variant": "chunked", "train_head": false, "ms": 2528.5501659382135, "peak_extra_gib": 4.379915229976177, "env": "MLX_MAX_MB_PER_BUFFER=256"}
+{"T": 8192, "variant": "chunked", "train_head": true, "ms": 3289.16720894631, "peak_extra_gib": 7.78285600617528, "env": "MLX_MAX_MB_PER_BUFFER=256"}
+{"T": 8192, "variant": "sequential", "train_head": false, "ms": 2741.301832953468, "peak_extra_gib": 7.374540325254202, "env": "MLX_MAX_MB_PER_BUFFER=256"}
+{"T": 8192, "variant": "sequential", "train_head": true, "ms": 3683.0266669858247, "peak_extra_gib": 11.448093418031931, "env": "MLX_MAX_MB_PER_BUFFER=256"}
+{"T": 8192, "variant": "naive", "train_head": false, "ms": 1713.0100829526782, "peak_extra_gib": 4.63677978888154, "env": "MLX_BFS_MAX_WIDTH=1 MLX_MAX_OPS_PER_BUFFER=8"}
+{"T": 8192, "variant": "naive", "train_head": true, "ms": 2482.956707943231, "peak_extra_gib": 2.3183898963034153, "env": "MLX_BFS_MAX_WIDTH=1 MLX_MAX_OPS_PER_BUFFER=8"}
+{"T": 8192, "variant": "chunked", "train_head": false, "ms": 2462.8885000711307, "peak_extra_gib": 1.0787448845803738, "env": "MLX_BFS_MAX_WIDTH=1 MLX_MAX_OPS_PER_BUFFER=8"}
+{"T": 8192, "variant": "chunked", "train_head": true, "ms": 3235.6556659797207, "peak_extra_gib": 4.837043758481741, "env": "MLX_BFS_MAX_WIDTH=1 MLX_MAX_OPS_PER_BUFFER=8"}
+{"T": 8192, "variant": "sequential", "train_head": false, "ms": 2667.094042059034, "peak_extra_gib": 4.926452152431011, "env": "MLX_BFS_MAX_WIDTH=1 MLX_MAX_OPS_PER_BUFFER=8"}
+{"T": 8192, "variant": "sequential", "train_head": true, "ms": 3654.2845830554143, "peak_extra_gib": 5.3472285233438015, "env": "MLX_BFS_MAX_WIDTH=1 MLX_MAX_OPS_PER_BUFFER=8"}

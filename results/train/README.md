@@ -26,3 +26,5 @@ Raw JSON from the training benchmarks. `summary.md` is generated from these by `
 - A strided-kernel timing run was contaminated the same way. It was discarded and re-run.
 | `head-mem-run1.jsonl`, `head-mem-seq-run1.jsonl` | LM head + loss alone: extra peak memory for naive, chunked (PR #1983 pattern) and sequential (`mx.depends`) | `arena/head_mem.py` |
 | `attn-strided-{mlx,best-on,best-off,default-on,default-off}-run*.jsonl` | strided reads vs copying inputs first, in mlx-lm's layout, 3 runs | `arena/attn_probe.py --layout model --module attention_dev` |
+| `mlx-sdpa-vjp-block.jsonl` | MLX attention fwd+bwd vs its `MLX_SDPA_VJP_BLOCK` knob (fairness check) | `MLX_SDPA_VJP_BLOCK=... arena/attn_probe.py` |
+| `head-mem-sched.jsonl` | head + loss memory under `MLX_BFS_MAX_WIDTH` / `MLX_MAX_OPS_PER_BUFFER` / `MLX_MAX_MB_PER_BUFFER` | `arena/head_mem.py` |

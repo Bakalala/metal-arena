@@ -218,6 +218,17 @@ Both get slower than with contiguous inputs; ours by 8–9 ms at 4,096 (95.3 →
 | 4,096 | 110.3 ms | 102.0 ms | 92.6 ms | **1.19×** |
 | 8,192 | 408.6 ms | 401.4 ms | 362.3 ms | **1.13×** |
 
+**Fairness check: MLX's own tuning knob.** MLX's attention backward has a block size, `MLX_SDPA_VJP_BLOCK` (default 1,024). Sweeping it, fwd+bwd, single run each ([`mlx-sdpa-vjp-block.jsonl`](../results/train/mlx-sdpa-vjp-block.jsonl)):
+
+| T | block 256 | 512 | 1,024 (default) | 2,048 | 4,096 | ours (default) | ours vs MLX's best block |
+|---|---|---|---|---|---|---|---|
+| 1,024 | **9.0** | 9.4 | 11.0 | 10.9 | 11.1 | 6.4 | 1.41× |
+| 2,048 | 31.5 | **31.0** | 33.6 | 40.1 | 40.2 | 23.3 | 1.33× |
+| 4,096 | 118.4 | **111.7** | 114.2 | 127.0 | 155.7 | 92.6 | 1.21× |
+| 8,192 | 456.1 | 426.6 | **412.6** | 433.0 | 491.4 | 362.3 | 1.14× |
+
+(ms; "ours" is the 3-run median from the confirmation above, from a different session.) Tuned MLX closes some of the gap at 1–2k, but ours still wins at every length. mlx-lm uses the default.
+
 **Training step, 3-way interleaved A/B** (MLX, our first default, best variant; back to back in one session, 3 rounds; [`ab3-attn-interleaved.jsonl`](../results/train/ab3-attn-interleaved.jsonl)):
 
 | setup | MLX attention | our default | best variant | best, each round |
@@ -249,7 +260,20 @@ To find out why, [`arena/head_mem.py`](../arena/head_mem.py) measures the head +
 - **Chunking makes it worse in isolation,** and much worse with a trained head (6.92 GiB at 8k). The growth matches the 16 per-chunk `[V, D]` weight gradients (297 MiB each) all being alive at once. MLX evaluates the lazy graph breadth-first (`MLX_BFS_MAX_WIDTH`, default 20) and batches many ops into one command buffer, so the chunks are not run one after another.
 - **Forcing order with `mx.depends` did not help** ([`arena/seq_loss.py`](../arena/seq_loss.py), correct but 9.24 GiB at 8k). Every chunk's fp32 logits and softmax still coexist.
 
-Next: the same probe under MLX's scheduler settings (`MLX_BFS_MAX_WIDTH`, `MLX_MAX_OPS_PER_BUFFER`, `MLX_MAX_MB_PER_BUFFER`).
+**Under MLX's scheduler settings** (T = 8,192, extra peak GiB, single run, [`head-mem-sched.jsonl`](../results/train/head-mem-sched.jsonl); "default" is from the table above):
+
+| variant, head | default | `MLX_BFS_MAX_WIDTH=1` | `MLX_MAX_OPS_PER_BUFFER=8` | `MLX_MAX_MB_PER_BUFFER=256` |
+|---|---|---|---|---|
+| naive, frozen | 2.32 | 2.32 | 2.32 | 4.64 |
+| naive, trained | 2.32 | 2.32 | 2.32 | 2.32 |
+| chunked, frozen | 3.90 | 1.08 | 3.66 | 4.38 |
+| chunked, trained | 6.92 | 4.84 | 6.92 | 7.78 |
+| sequential, frozen | 5.92 | 4.93 | 5.92 | 7.37 |
+| sequential, trained | 9.24 | 5.35 | 8.98 | 11.45 |
+
+- **Graph width is what matters.** With `MLX_BFS_MAX_WIDTH=1` the chunked loss with a frozen head (LoRA) needs **1.08 GiB, under half of stock's 2.32**. Smaller command buffers don't help.
+- **A trained head still doesn't benefit** (4.84 GiB): autodiff collects the 16 per-chunk head gradients before summing them. Fixing that needs a single in-place accumulator, which MLX's lazy graph doesn't express.
+- Whether `MLX_BFS_MAX_WIDTH=1` changes what fits in a full training step, and what it costs in speed, is being measured.
 
 ## Is training memory-bound or compute-bound?
 
