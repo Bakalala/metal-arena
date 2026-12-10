@@ -14,25 +14,30 @@ Every way to write GPU kernels on a Mac, scored against this chip's measured roo
 - [ ] **Results from other Macs** via community PRs (see below).
 - The arena keeps measuring inference, but we no longer build new inference kernels: the best framework per kernel already reaches a median of 91% of roofline there.
 
-## Phase 2: Training baseline (next)
+## Phase 2: Training baseline (done)
 
-- [ ] A plain-MLX full fine-tune step for the target model: tokens/sec, peak memory, longest sequence that fits without swapping, and time and memory per operation (matmuls, attention, norms, loss, optimizer).
-- [ ] The same step with a switch per operation between MLX and our kernels, so every change gets a before/after row.
+Full results: [`docs/training-plan.md`](docs/training-plan.md), [`results/train/summary.md`](results/train/summary.md).
+
+- [x] A plain-MLX full fine-tune and LoRA step for a Qwen3-0.6B-shaped model, measured for tokens/sec, peak memory and the longest sequence that fits without swapping. Each part of the step is placed against the M4's bf16 peak (MLP 87%, LM head + loss 83%, attention 55%), and the step is compared with PyTorch MPS + HF (1.7–1.8× slower).
+- [x] Switches between MLX and our kernels (`--attn`, `--loss`), so every change gets a before/after row; speed claims come from interleaved same-session A/Bs.
 
 ## Phase 3: Our training kernels, in order of measured share of the step
 
-1. **Fused linear + cross-entropy.**
-   - [x] *2a, first version in the arena* (`linear_cross_entropy`): chunk over T, MLX matmuls + our CE kernel per chunk; peak memory measured against the naive versions. At T=8192, V=32k it needs 908 MiB vs 2.3–3.0 GiB naive, but the Liger-style Triton version needs 442 MiB.
-   - [x] *2b, in place*: the CE kernel writes dlogits over the logits slab, and a simdgroup-matrix kernel adds `g^T h` straight into `dW`. That gives 379 MiB at T=8192 (floor: 314 MiB of outputs), below Triton's 442 MiB, in the same 1.21 s as 2a; Triton takes 1.09 s.
-   - [ ] Close the remaining 10–12% time gap to the Triton port, which sits in the matmuls (MLX vs MPS). A single kernel that never writes the logits slab would save only ~31 MiB more.
-2. **bf16 training kernels** (fused linear + cross-entropy, AdamW with fp32 master weights, norms). Mostly a memory win: fp16 matmul measured only 13% faster than fp32 here.
-3. **Fused RMSNorm** forward + backward (save `rstd` from the forward; fuse the residual add).
-4. **AdamW across all parameters in one launch** (multi-tensor apply).
-5. **Attention backward** (FlashAttention-2 style, simdgroup matrix ops).
+1. **Attention** (FlashAttention-2 style forward + backward, `arena/attention.py`).
+   - [x] 1.66 / 1.39 / 1.19 / 1.13× MLX's attention at 1k / 2k / 4k / 8k tokens (forward + backward), and still 1.14–1.41× MLX with its best `MLX_SDPA_VJP_BLOCK`.
+   - [x] Training step +7.5–9.4% at 1–2k tokens, +4.7% at 4k (interleaved A/B).
+2. **Fused linear + cross-entropy.**
+   - [x] *Arena version* (`linear_cross_entropy`): chunked over T, 379 MiB at T=8192, V=32k (Triton port: 442 MiB).
+   - [x] *Cut cross-entropy for MLX* (`arena/cce.py`): Metal kernels that never build the logits, compatible with `mx.compile` and deterministic by default. Head + loss memory at 8k tokens drops from 2.32 GiB to 0.08 GiB. **With gradient checkpointing, the longest sequence that fits goes from 4,096 to 8,192 tokens for the full fine-tune and from 8,192 to 16,384 for LoRA.** With our attention as well, a full fine-tune reaches 16,384. Cost: 6–25% speed.
+   - [ ] Close CCE's speed gap: the `bwd=atomic` mode makes head + loss 28% faster; next are kernel efficiency (55–62% of peak vs stock's 83%) and gradient filtering on a trained model.
+   - [x] *Negative result:* a sequential chunked loss in plain MLX (`arena/seq_loss.py`) uses more memory, because MLX evaluates the graph breadth-first.
+3. **Fused RMSNorm** forward + backward, and **AdamW across all parameters in one launch**: small shares of the step at the target size; not started.
 
 ## Phase 4: Memory levers
 
-- [ ] **Activation checkpointing:** recompute activations in the backward pass instead of storing them; measure memory saved vs step time lost.
+- [x] **Activation checkpointing** (mlx-lm's `--grad-checkpoint`): measured in every sweep above.
+- [x] **`MLX_BFS_MAX_WIDTH=1`** with mlx-lm's chunked loss: LoRA 16k peak drops from 6.43 to 4.46 GiB at the same speed (3 runs each).
+- [ ] **Swap-free 32k LoRA:** the step peaks at 6.65 GiB but still swaps; look at MLX's buffer cache (`mx.set_cache_limit`).
 - [ ] **SSD offload of optimizer state:** stream Adam state (and fp32 master weights) between SSD and RAM layer by layer, overlapped with compute (ZeRO-Infinity style). Goal: the largest model that trains on a 16 GB Mac. Measured so far: the internal SSD moves 2.6–2.7 GB/s read and 3.0–3.5 GB/s write (`scripts/ssd_bandwidth.py`). Run on an external drive to spare the soldered internal SSD from wear, and measure that drive's speed first.
 
 ## Phase 5: Several Macs (once a second Mac is available)
