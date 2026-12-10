@@ -91,6 +91,7 @@ One row per change, against stock mlx-lm on the same machine.
 | 1a. our attention backward (first version) | 1.54× / 1.28× / 1.12× / 1.03× MLX at 1k / 2k / 4k / 8k | +5–7% at 1–2k, +3% at 4k, +1% at 8k | up to −0.48 GiB | unchanged |
 | 1b. + our forward, single-pass atomic backward (**current default**) | 1.66× / 1.39× / 1.19× / 1.13× | **+7.5–9.4% at 1–2k, +4.7% at 4k, +1.9% at 8k** | 0 to −0.32 GiB | unchanged |
 | 3. our cut cross-entropy (`--loss cce`) + grad checkpointing | head + loss memory 0.08 vs 2.32 GiB at 8k; 2.0–2.5× slower alone (untuned) | −6% to −25% (smaller at long lengths) | full 8k: 8.98 → 5.17 GiB; LoRA 16k: 11.89 → 4.49 GiB | **full 4,096 → 8,192; LoRA 8,192 → 16,384** |
+| 4. our attention + our CCE + grad checkpointing | – | about +1–8% vs CCE alone | −0.2 to −0.4 GiB vs CCE alone | **full fine-tune 4,096 → 16,384** (6.02 GiB, no swap, short run); LoRA 16,384 at 4.09 GiB |
 
 ### 1. Our attention backward ([`arena/attention.py`](../arena/attention.py))
 
@@ -330,6 +331,23 @@ It works under `mx.compile`. Its bf16 gradients are at least as close to fp32 as
 - **Longest sequence that fits, with checkpointing:** full fine-tune 4,096 → **8,192**, LoRA 8,192 → **16,384**.
 - With CCE, peak memory barely grows with length: full fine-tune 5.36 / 5.23 / 5.17 GiB at 2k / 4k / 8k. The logits were the part that grew.
 - **Cost:** 6–25% speed, smaller at long lengths. The head kernels are untuned.
+
+**Both kernels together: our attention + our CCE + grad checkpointing** (single runs; [`stack-run1.json`](../results/train/stack-run1.json), [`long-seq.jsonl`](../results/train/long-seq.jsonl)):
+
+| setup | CCE + MLX attention | CCE + our attention |
+|---|---|---|
+| full 2,048 | 422 tok/s · 5.36 GiB | 454 tok/s · 5.19 GiB |
+| full 4,096 | 368 tok/s · 5.23 GiB | 382 tok/s · 5.23 GiB, swapped 326 MiB (environmental, see below) |
+| **full 16,384** | 196 tok/s · 6.33 GiB, swapped 361 MiB | **199 tok/s · 6.02 GiB, no swap** (1 warmup + 2 timed steps) |
+| LoRA 2,048 | 701 tok/s · 2.33 GiB | 720 tok/s · 2.10 GiB |
+| LoRA 4,096 | 596 tok/s · 2.46 GiB | 606 tok/s · 2.26 GiB |
+| LoRA 8,192 | 457 tok/s · 3.19 GiB | 461 tok/s · 2.88 GiB |
+| **LoRA 16,384** | 310 tok/s · 4.49 GiB | 309 tok/s · **4.09 GiB** |
+| LoRA 32,768 | over the sweep's 600 s limit | 184 tok/s · 6.65 GiB, **swapped 709 MiB: doesn't fit** (1 + 2 steps) |
+
+- **A full fine-tune of a 0.6B model now trains on 16,384-token sequences on a 16 GB M4.** Stock mlx-lm tops out at 4,096 with checkpointing, so that's 4×. In this run the step peaked at 6.02 GiB and nothing swapped.
+- Our attention adds 1–8% speed on top of CCE and trims 0.2–0.4 GiB.
+- **Swap noise:** by this point the machine held 2.4 of 3 GB swap from earlier large runs. A 5.23 GiB full-4k peak that ran clean in one run swapped 326 MiB in the next, and that also made the sweep skip full 8k. Those runs are being repeated one by one, and all of this needs re-checking after a reboot.
 
 **Knob sweep, head + loss alone at 4,096 tokens** (one run per setting, [`cce-knobs.jsonl`](../results/train/cce-knobs.jsonl); stock: 877 ms frozen / 1,184 ms trained):
 - **Trained head: `bwd=atomic` is the one big lever.** 2,190 ms vs 3,051 ms default (−28%). It accumulates the head gradient with fp32 atomics in one kernel, so it does 4 products instead of 5 and isn't bitwise reproducible. Peak extra memory is 0.61 GiB vs 0.05 GiB, but still far below stock's 2.32 GiB.

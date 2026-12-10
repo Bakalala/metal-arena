@@ -72,6 +72,8 @@ Model: Qwen3-0.6B shapes (598.9M params), batch 1, bf16, mlx 0.32.5 / mlx-lm 0.3
    - LoRA 8,192 → **16,384 tokens** (4.49 GiB; stock 11.89 GiB and swapping).
 
    Cost: 6–25% tokens/sec, smaller at longer lengths; the kernels are not tuned yet.
+
+   With our attention as well, **a full fine-tune trains on 16,384-token sequences** (199 tok/s, 6.02 GiB peak, no swap; a short 1 + 2-step run), 4× stock's limit.
 6. **Not every fused kernel helps.** Our fused linear + cross-entropy wins in isolation but loses inside a training step at these shapes. It can't run under `mx.compile`, and with a 152k vocabulary its extra `[V, D]` buffers cost as much as the logits they save.
 
 ## Results
