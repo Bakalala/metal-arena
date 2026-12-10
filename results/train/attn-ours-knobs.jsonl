@@ -1,0 +1,15 @@
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dq_bk=16", "ms": 140.18933300394565, "peak_extra_mib": 32.25}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dq_bk=48", "ms": 148.97058298811316, "peak_extra_mib": 32.25}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dq_nsg=2", "ms": 171.75329208839685, "peak_extra_mib": 80.25}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dq_nsg=8", "ms": 143.85404204949737, "peak_extra_mib": 32.25}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dq_reg=False", "ms": 119.55758300609887, "peak_extra_mib": 32.25}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dkv_bq=8", "ms": 145.89200005866587, "peak_extra_mib": 32.25}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dkv_bq=32", "ms": 142.73829199373722, "peak_extra_mib": 96.75000381469727}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dkv_bq=48", "ms": 158.20737497415394, "peak_extra_mib": 32.25}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dkv_nsg=2", "ms": 141.7191670043394, "peak_extra_mib": 32.25}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dkv_nsg=8", "ms": 144.55945801455528, "peak_extra_mib": 96.75}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dkv_reg=False", "ms": 118.04087506607175, "peak_extra_mib": 32.25}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dq_reg=False,dkv_reg=False", "ms": 95.31741600949317, "peak_extra_mib": 32.25}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dq_reg=False,dkv_reg=False,dq_bk=16", "ms": 94.42225005477667, "peak_extra_mib": 32.25}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dq_reg=False,dkv_reg=False,dkv_nsg=2", "ms": 94.90674990229309, "peak_extra_mib": 32.25}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "config": "dq_reg=False,dkv_reg=False,dq_nsg=8", "ms": 94.10020802170038, "peak_extra_mib": 64.25}

@@ -1,0 +1,15 @@
+# Training-step results (Apple M4, 16 GB)
+
+Raw JSON from the training benchmarks. `summary.md` is generated from these by `scripts/train_report.py`: medians over runs.
+
+| files | what | made by |
+|---|---|---|
+| `baseline-mlx-lm-run*.json`, `gradckpt-run*.json`, `chunked-ckpt-run*.json`, `fused-run*.json`, `baseline-mlx-lm-nocompile-run*.json` | mlx-lm training step, variants | `arena/train_step.py --sweep` |
+| `ours-attn-run*.json`, `ours-attn-gradckpt-run*.json` | the same, with our attention backward (`--attn ours`) | `arena/train_step.py --sweep --attn ours` |
+| `torch-hf-run*.json` | PyTorch MPS + HF Transformers | `arena/train_step_torch.py` |
+| `breakdown-*.json` | time per part of one step (attention, MLP, head+loss, optimizer) | `arena/train_breakdown.py` |
+| `attn-probe-run*.jsonl` | MLX attention alone: fwd and fwd+bwd, T = 512–8192 | `arena/attn_probe.py` |
+| `attn-ours-run1.jsonl`, `attn-ours-knobs.jsonl` | our attention, **first version** (rows in registers, `dq_reg`/`dkv_reg=True`) and its knob sweep at T=4096 | `arena/attn_probe.py --impls ...` |
+| `attn-ours-v2-run*.jsonl` | our attention with the swept defaults (`dq_reg`/`dkv_reg=False`) vs MLX, 3 runs | same |
+
+`fused-run1.json` predates two fixes to the fused loss and is excluded from the summary.

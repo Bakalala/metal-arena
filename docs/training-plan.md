@@ -22,13 +22,61 @@ A loss curve shows the result is still correct.
 
 ## The rule: every change gets a row
 
-We first measure a plain-MLX baseline training step, with time and memory broken down per operation. After that, every change is measured before and after on the same numbers:
+Every change is measured before and after on the same numbers, in the same harness:
+- [`arena/train_step.py`](../arena/train_step.py): mlx-lm's own training step, compiled as mlx-lm compiles it.
+- [`arena/train_step_torch.py`](../arena/train_step_torch.py): PyTorch MPS + Hugging Face.
 
-| change | kernel: % of roofline | training step time | peak memory | longest sequence that fits |
-|---|---|---|---|---|
-| *(baseline: plain MLX)* | – | not yet measured | not yet measured | not yet measured |
+Both use a model with Qwen3-0.6B's shapes and random weights; time and memory don't depend on the values. Full tables, as medians over runs: [`results/train/summary.md`](../results/train/summary.md), generated from the JSON by [`scripts/train_report.py`](../scripts/train_report.py).
 
 Changes are worked on in order of their **measured** share of the step. A kernel that becomes 2× faster but takes 3% of the step is not worth much. Once a kernel's share is small, we stop working on it.
+
+## Measured baseline (Apple M4, 16 GB, mlx 0.32.5, mlx-lm 0.32.2, batch 1, bf16)
+
+Medians of 3 runs unless marked.
+
+**Longest sequence that fits, and speed there:**
+
+| setup | full fine-tune | LoRA (rank 8, last 16 layers) |
+|---|---|---|
+| mlx-lm, stock (compiled) | 2,048 tokens: 650 tok/s, 8.28 GiB; **4,096: out of memory** | 4,096: 803 tok/s, 8.87 GiB; **8,192: out of memory** |
+| + gradient checkpointing (`--grad-checkpoint`, exists) | 4,096: 437 tok/s, 6.54 GiB | 8,192 runs (503 tok/s, 6.77 GiB) but swapped in some runs |
+| + checkpointing + chunked loss (open mlx-lm PR #1983) | 4,096: 422 tok/s, 7.33 GiB | 8,192: 478 tok/s, 5.32 GiB; 16,384 runs (321 tok/s, 6.43 GiB) but swapped in some runs |
+| PyTorch MPS + HF Transformers | 1,024: 392 tok/s, 9.54 GiB; **2,048: out of memory** | 1,024: 643 tok/s, 6.05 GiB; 2,048: 39 GB swapped, 58 tok/s (1 run) |
+
+- **mlx-lm is 1.7–1.8× faster than PyTorch MPS** at the same lengths (e.g. LoRA at 512 tokens: 1,216 vs 702 tok/s), and fits longer sequences.
+- **Speed falls with sequence length.** LoRA with checkpointing drops from 943 tok/s at 1,024 tokens to 503 at 8,192.
+
+**Where a step's time goes** (one run; full fine-tune at 2,048 tokens; [`arena/train_breakdown.py`](../arena/train_breakdown.py); isolated parts sum to 3,133 ms vs 3,134 ms for the whole step):
+
+| part | time | share |
+|---|---|---|
+| attention, 28 layers (fwd+bwd) | 1,527 ms | 49% |
+| MLP, 28 layers | 965 ms | 31% |
+| LM head + loss | 584 ms | 19% |
+| optimizer (Adam) | 87 ms | 3% |
+
+At 4,096 tokens (LoRA), attention alone is 4,019 ms against 1,242 ms for the MLP.
+
+**Inside attention** ([`arena/attn_probe.py`](../arena/attn_probe.py), 16 query / 8 KV heads, d=128, causal, 3 runs):
+- MLX's `mx.fast.scaled_dot_product_attention` never stores the attention matrix (memory is flat) and skips the masked half.
+- Its forward runs at 2.8–3.2 TFLOP/s (2k–8k tokens; the bf16 matmul peak is 3.72).
+- Its backward runs at only 1.7–2.2 TFLOP/s, and takes ~80% of attention time.
+- MLX's backward (mlx #4563) is not one fused kernel: it writes score blocks to memory and runs separate kernels over them.
+
+**What did not help:**
+- **Our fused linear + cross-entropy**, at these shapes. With a 152k vocabulary and a 1,024-wide model, each `[V, D]` buffer (297 MiB) is as large as the logits of ~1,000 tokens.
+  - Our op adds `[V, D]`-sized buffers.
+  - It runs the step uncompiled; compiling saves 10–26% here.
+  - Inside `value_and_grad`, MLX keeps every chunk's logits alive through the graph.
+  - Result: more memory and less speed than stock. The pure-MLX chunked loss from mlx-lm PR #1983 is the better route for memory, so we benchmark it rather than compete with it.
+- **The chunked loss alone, without checkpointing**, barely helps: the layers' activations, not the logits, are what run out first.
+
+## Impact table
+
+| change | kernel | training step | peak memory | longest sequence |
+|---|---|---|---|---|
+| *(baseline: mlx-lm stock)* | MLX attention backward 1.7–2.2 TFLOP/s | see above | see above | full 2,048 / LoRA 4,096 |
+| our attention backward (FlashAttention-2 style, [`arena/attention.py`](../arena/attention.py)) | measuring | measuring | measuring | measuring |
 
 ## Is training memory-bound or compute-bound?
 
