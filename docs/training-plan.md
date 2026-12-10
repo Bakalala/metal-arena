@@ -41,7 +41,7 @@ Medians of 3 runs unless marked.
 | mlx-lm, stock (compiled) | 2,048 tokens: 650 tok/s, 8.28 GiB; **4,096: out of memory** | 4,096: 803 tok/s, 8.87 GiB; **8,192: out of memory** |
 | + gradient checkpointing (`--grad-checkpoint`, exists) | 4,096: 437 tok/s, 6.54 GiB | 8,192 runs (503 tok/s, 6.77 GiB) but swapped in some runs |
 | + checkpointing + chunked loss (open mlx-lm PR #1983) | 4,096: 422 tok/s, 7.33 GiB | 8,192: 478 tok/s, 5.32 GiB; 16,384 runs (321 tok/s, 6.43 GiB) but swapped in some runs |
-| PyTorch MPS + HF Transformers | 1,024: 392 tok/s, 9.54 GiB; **2,048: out of memory** | 1,024: 643 tok/s, 6.05 GiB; 2,048: 39 GB swapped, 58 tok/s (1 run) |
+| PyTorch MPS + HF Transformers | 1,024: 392 tok/s, 9.54 GiB; **2,048: out of memory** | 1,024: 643 tok/s, 6.05 GiB; 2,048: 38.6 GiB swapped, 58 tok/s (1 run) |
 
 - **mlx-lm is 1.7–1.8× faster than PyTorch MPS** at the same lengths (e.g. LoRA at 512 tokens: 1,216 vs 702 tok/s), and fits longer sequences.
 - **Speed falls with sequence length.** LoRA with checkpointing drops from 943 tok/s at 1,024 tokens to 503 at 8,192.
@@ -83,6 +83,13 @@ Inside attention, the core kernel alone takes 31.6 ms × 28 = 885 ms for work th
 
 ## Impact table
 
+One row per change, against stock mlx-lm on the same machine.
+
+| change | kernel alone | training step (same-session A/B) | peak memory | longest sequence that fits |
+|---|---|---|---|---|
+| *(baseline: mlx-lm 0.32.2, stock)* | MLX attention backward at 1.7–2.2 TFLOP/s | full 2k: 650 tok/s; LoRA 4k: 803 tok/s | full 2k: 8.28 GiB | full 2,048 / LoRA 4,096 (8,192 / 16,384 with checkpointing + chunked loss) |
+| 1. our attention backward | 1.54× / 1.28× / 1.12× / 1.03× MLX at 1k / 2k / 4k / 8k | **+5–7% at 1–2k, +3% at 4k, +1% at 8k** | up to −0.48 GiB | unchanged |
+
 ### 1. Our attention backward ([`arena/attention.py`](../arena/attention.py))
 
 **What it is.** The forward pass stays MLX's own `mx.fast.scaled_dot_product_attention`. The backward is two Metal kernels in the FlashAttention-2 style:
@@ -102,7 +109,20 @@ Both use 8×8 simdgroup matrix multiplies, bf16 inputs and fp32 accumulators. Ou
 
 The first version kept Q/dO and K/V rows in registers and was *slower* than MLX past 1,024 tokens (141.7 vs 107.6 ms at 4,096). A knob sweep showed those registers spilling. Re-reading the rows from memory instead cut 4,096 to 95 ms ([`attn-ours-knobs.jsonl`](../results/train/attn-ours-knobs.jsonl)).
 
-**Whole training step** (`--attn ours`; medians of runs, n in brackets; the MLX rows are the baseline above, run in an earlier session, and an interleaved same-session A/B is in progress):
+**Whole training step, interleaved A/B** (the cleanest comparison). MLX and our attention alternate back to back in one session, 3 rounds ([`ab-attn-interleaved.jsonl`](../results/train/ab-attn-interleaved.jsonl)). "Speed (median)" is the ratio of the two medians.
+
+| setup | MLX attention | our attention | speed, each round | speed (median) | peak memory |
+|---|---|---|---|---|---|
+| full 1,024 | 668 tok/s · 6.21 GiB | 714 tok/s · 5.78 GiB | +6.9%, +6.4%, +7.9% | **+6.9%** | -0.43 GiB |
+| full 2,048 | 622 tok/s · 8.28 GiB | 653 tok/s · 7.90 GiB | +5.2%, +5.9%, +4.9% | **+5.0%** | -0.38 GiB |
+| lora 1,024 | 1,084 tok/s · 3.85 GiB | 1,164 tok/s · 3.37 GiB | +6.3%, +7.7%, +6.8% | **+7.4%** | -0.48 GiB |
+| lora 4,096 | 804 tok/s · 8.87 GiB | 830 tok/s · 8.60 GiB | +3.4%, +2.9%, +3.3% | **+3.3%** | -0.28 GiB |
+| full 2,048 + grad ckpt | 524 tok/s · 5.92 GiB | 549 tok/s · 5.76 GiB | +5.1%, +4.1%, +4.9% | **+4.9%** | -0.16 GiB |
+| lora 8,192 + grad ckpt + chunked loss | 479 tok/s · 5.32 GiB | 484 tok/s · 5.32 GiB | +1.0%, +1.0%, +1.0% | **+1.0%** | +0.00 GiB |
+
+Every round gives the same sign and nearly the same size.
+
+**Whole training step, full sweep** (`--attn ours`, medians of 3; the MLX column is the baseline above, run in an earlier session, so these deltas carry some session-to-session drift):
 
 | setup | mode | T | MLX attention: tok/s, GiB (n) | our attention: tok/s, GiB (n) | speed | memory |
 |---|---|---|---|---|---|---|
@@ -151,12 +171,23 @@ The first version kept Q/dO and K/V rows in registers and was *slower* than MLX 
 
 `attn_x28` and `mlp_x28` time all 28 layers alone; `body` is the real forward+backward through all layers (with LoRA, only the last 16 layers run a backward, so `attn_x28` overstates LoRA's attention).
 - Full fine-tune at 2,048 tokens: the body saves 160 of the 172 ms attention saves on its own, about 5% of the step.
-- So the +1.2% end-to-end for the stock full fine-tune at 2,048 is likely noise. An interleaved same-session A/B is running to settle it.
+- So the +1.2% in the cross-session sweep for the stock full fine-tune at 2,048 was session drift: the interleaved A/B gives +5.0%.
 
 **What it means:**
-- **Speed.** A full fine-tune with checkpointing is 6–8% faster at 1–2k tokens and LoRA 3–6%. The gain fades to zero by 8k–16k, where the kernel is only level with MLX.
+- **Speed** (interleaved A/B): +5–7% at 1–2k tokens, +3% at 4k, +1% at 8k. The gain fades with length because the kernel's own lead over MLX shrinks from 1.54× at 1k to 1.03× at 8k.
 - **Memory.** Peak drops by up to 0.48 GiB at short lengths without checkpointing, and barely moves with it. It fits no new sequence length.
 - **The LoRA setup gains less** because it trains only the last 16 layers: the first 12 never run an attention backward.
+
+**Layout cost.** In mlx-lm, q, k, v and the output gradient reach attention transposed (`[B,T,H,d]` viewed as `[B,H,T,d]`). With that layout (`attn_probe.py --layout model`, median of 3, fwd+bwd):
+
+| T | MLX | ours | speed-up |
+|---|---|---|---|
+| 1,024 | 11.0 ms | 7.5 ms | 1.47× |
+| 2,048 | 33.5 ms | 27.1 ms | 1.23× |
+| 4,096 | 113.6 ms | 103.5 ms | 1.10× |
+| 8,192 | 414.9 ms | 404.5 ms | 1.03× |
+
+Both get slower than with contiguous inputs; ours by 8–9 ms at 4,096 (95.3 → 103.5). `mx.fast.metal_kernel` copies non-contiguous inputs by default. Reading strided inputs directly is the next cheap win.
 
 **Variant sweep** (fwd+bwd, single run each, [`attn-variants-sweep.jsonl`](../results/train/attn-variants-sweep.jsonl)). In this sweep MLX took 107.0 ms at 4,096 tokens and 404.8 ms at 8,192; our default 98.0 and 393.2.
 - **Fastest:** our own forward that writes the logsumexp (`fwd="own"`), plus a single backward kernel that adds dQ with fp32 atomics (`dq_mode="atomic"`), with K staged once in threadgroup memory (`dkv_kvtg=1`). It does 5 matmul-sized products instead of 7 and took **93.1 ms and 368.9 ms**, 1.15× and 1.10× MLX. With 8 simdgroups (`dkv_nsg=8`): 92.9 and 365.5 ms.

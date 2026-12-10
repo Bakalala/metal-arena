@@ -1,0 +1,16 @@
+{"T": 1024, "impl": "sdpa_causal", "part": "fwd", "layout": "model", "config": "", "ms": 2.885333029553294, "peak_extra_mib": 12.000492095947266}
+{"T": 1024, "impl": "sdpa_causal", "part": "fwd_bwd", "layout": "model", "config": "", "ms": 10.583500028587878, "peak_extra_mib": 4.0625}
+{"T": 1024, "impl": "ours_causal", "part": "fwd", "layout": "model", "config": "", "ms": 1.956875086762011, "peak_extra_mib": 12.000492095947266}
+{"T": 1024, "impl": "ours_causal", "part": "fwd_bwd", "layout": "model", "config": "", "ms": 7.154832943342626, "peak_extra_mib": 0.0}
+{"T": 2048, "impl": "sdpa_causal", "part": "fwd", "layout": "model", "config": "", "ms": 6.20195793453604, "peak_extra_mib": 24.000492095947266}
+{"T": 2048, "impl": "sdpa_causal", "part": "fwd_bwd", "layout": "model", "config": "", "ms": 32.112249988131225, "peak_extra_mib": 24.125}
+{"T": 2048, "impl": "ours_causal", "part": "fwd", "layout": "model", "config": "", "ms": 6.167458021081984, "peak_extra_mib": 8.0}
+{"T": 2048, "impl": "ours_causal", "part": "fwd_bwd", "layout": "model", "config": "", "ms": 26.11883298959583, "peak_extra_mib": 40.125}
+{"T": 4096, "impl": "sdpa_causal", "part": "fwd", "layout": "model", "config": "", "ms": 22.732584038749337, "peak_extra_mib": 48.000492095947266}
+{"T": 4096, "impl": "sdpa_causal", "part": "fwd_bwd", "layout": "model", "config": "", "ms": 109.52825006097555, "peak_extra_mib": 80.25049209594727}
+{"T": 4096, "impl": "ours_causal", "part": "fwd", "layout": "model", "config": "", "ms": 22.99579104874283, "peak_extra_mib": 16.0}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "layout": "model", "config": "", "ms": 102.19674999825656, "peak_extra_mib": 64.25}
+{"T": 8192, "impl": "sdpa_causal", "part": "fwd", "layout": "model", "config": "", "ms": 89.66724993661046, "peak_extra_mib": 32.0}
+{"T": 8192, "impl": "sdpa_causal", "part": "fwd_bwd", "layout": "model", "config": "", "ms": 407.1872499771416, "peak_extra_mib": 64.00048828125}
+{"T": 8192, "impl": "ours_causal", "part": "fwd", "layout": "model", "config": "", "ms": 90.4682909604162, "peak_extra_mib": 96.00000381469727}
+{"T": 8192, "impl": "ours_causal", "part": "fwd_bwd", "layout": "model", "config": "", "ms": 404.4386249734089, "peak_extra_mib": 128.5}
