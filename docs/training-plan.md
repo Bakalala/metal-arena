@@ -288,6 +288,31 @@ To find out why, [`arena/head_mem.py`](../arena/head_mem.py) measures the head +
 - LoRA at 32k now runs, but swaps heavily even though MLX's active peak is only 7.12 GiB. MLX's buffer cache, which keeps freed memory for reuse, is the next suspect (`mx.set_cache_limit`).
 - These runs swapped 0.3–1.5 GiB whatever the setting. By this point in the night the machine held 2.7 GB of accumulated swap, so the swap figures here are environmental; the peak-memory column is the comparison.
 
+### 3. Cut cross-entropy for MLX ([`arena/cce.py`](../arena/cce.py))
+
+Metal kernels in the style of Apple's "Cut Your Losses in Large-Vocabulary Language Models" (Wijmans et al., 2024; their implementation is Triton for PyTorch). The [T, V] logits never exist:
+- the forward computes each row's logsumexp tile by tile;
+- the backward recomputes each logits tile and accumulates dh and the head gradient tile by tile, deterministically.
+
+It works under `mx.compile`. Its bf16 gradients are at least as close to fp32 as MLX's own (`tests/test_cce.py`, 41 tests). In a real step, the loss matches stock (12.5568 vs 12.5576 on the first step; CCE keeps logits in fp32).
+
+**Head + loss alone** (single run, untuned defaults, [`head-mem-cce-run1.jsonl`](../results/train/head-mem-cce-run1.jsonl)):
+
+| T | head | stock: extra memory · time | CCE: extra memory · time |
+|---|---|---|---|
+| 2,048 | frozen | 0.58 GiB · 440 ms | **0.000 GiB** · 828 ms |
+| 2,048 | trained | 0.58 GiB · 595 ms | **0.031 GiB** · 1,480 ms |
+| 4,096 | frozen | 1.16 GiB · 822 ms | **0.055 GiB** · 1,635 ms |
+| 4,096 | trained | 1.16 GiB · 1,187 ms | **0.047 GiB** · 2,897 ms |
+| 8,192 | frozen | 2.32 GiB · 1,690 ms | **0.000 GiB** · 3,331 ms |
+| 8,192 | trained | 2.32 GiB · 2,478 ms | **0.079 GiB** · 6,248 ms |
+
+- **Memory:** essentially nothing beyond the gradients, against 2.32 GiB at 8k.
+- **Speed:** 2.0–2.5× slower so far. CCE does 5 matmul-sized products where stock does 3, and the untuned kernels run at roughly 55–62% of peak against stock's 83% (arithmetic on these times).
+- **Gradient filtering** (skipping vocabulary tiles whose probabilities are tiny) is implemented but can't help here: our benchmark model has random weights, so its softmax is nearly flat. On a trained model it should skip most tiles.
+
+Knob sweep and whole-step sweeps are running.
+
 ## Is training memory-bound or compute-bound?
 
 Both, in three different ways. The figures in this section are arithmetic for planning, not measurements. The baseline will replace them.

@@ -29,3 +29,4 @@ Raw JSON from the training benchmarks. `summary.md` is generated from these by `
 | `mlx-sdpa-vjp-block.jsonl` | MLX attention fwd+bwd vs its `MLX_SDPA_VJP_BLOCK` knob (fairness check) | `MLX_SDPA_VJP_BLOCK=... arena/attn_probe.py` |
 | `head-mem-sched.jsonl` | head + loss memory under `MLX_BFS_MAX_WIDTH` / `MLX_MAX_OPS_PER_BUFFER` / `MLX_MAX_MB_PER_BUFFER` | `arena/head_mem.py` |
 | `bfs-width.jsonl` | training step under `MLX_BFS_MAX_WIDTH=20` (default) vs `1`; LoRA 16k ×3, full 8k, LoRA 32k | `MLX_BFS_MAX_WIDTH=... arena/train_step.py` |
+| `head-mem-cce-run1.jsonl` | head + loss alone: stock vs our cut-cross-entropy kernels | `arena/head_mem.py --variants naive,cce` |

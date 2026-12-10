@@ -109,7 +109,7 @@ def run_one(a):
     n_params = sum(v.size for _, v in tree_flatten(model.parameters()))
     n_train = sum(v.size for _, v in tree_flatten(model.trainable_parameters()))
     optimizer = optim.Adam(learning_rate=1e-5)
-    loss_fn = {"mlx_lm": mlx_lm_loss, "fused": fused_loss, "chunked_ckpt": chunked_ckpt_loss, "seq_ce": seq_ce_loss}[a.loss]
+    loss_fn = {"mlx_lm": mlx_lm_loss, "fused": fused_loss, "chunked_ckpt": chunked_ckpt_loss, "seq_ce": seq_ce_loss, "cce": cce_loss}[a.loss]
     if a.grad_checkpoint:
         from mlx_lm.tuner.trainer import grad_checkpoint
 
@@ -199,6 +199,27 @@ def chunked_ckpt_loss(model, batch, lengths):
         ce += checkpointed_ce(targets[sl], mask[sl])(params, hidden[sl])
     head.update(params)
     return ce / ntoks, ntoks
+
+
+_CCE = {}
+
+
+def cce_loss(model, batch, lengths):
+    """Cut-cross-entropy (arena/cce.py): Metal kernels that never build the [T, V]
+    logits; the head gradient is accumulated tile by tile. Every position is a
+    target here (lengths = [0, T])."""
+    import mlx.core as mx
+
+    from arena.cce import make_cce
+
+    inputs, targets = batch[:, :-1], batch[:, 1:]
+    hidden = model.model(inputs)
+    head = model.model.embed_tokens if model.args.tie_word_embeddings else model.lm_head
+    head_grad = "weight" in head.trainable_parameters()
+    if head_grad not in _CCE:
+        _CCE[head_grad] = make_cce(head_grad=head_grad)
+    h = hidden.reshape(-1, hidden.shape[-1])
+    return _CCE[head_grad](h, head.weight, targets.reshape(-1)), mx.array(targets.size)
 
 
 _SEQ = {}
@@ -302,7 +323,7 @@ def sweep(a):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--mode", default="full", choices=["full", "lora"])
-    p.add_argument("--loss", default="mlx_lm", choices=["mlx_lm", "fused", "chunked_ckpt", "seq_ce"])
+    p.add_argument("--loss", default="mlx_lm", choices=["mlx_lm", "fused", "chunked_ckpt", "seq_ce", "cce"])
     p.add_argument("--seq", type=int, default=1024)
     p.add_argument("--batch", type=int, default=1)
     p.add_argument("--steps", type=int, default=5)

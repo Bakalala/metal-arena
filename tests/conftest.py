@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 # Tests of our own Metal kernels need a Metal GPU; CI installs mlx[cpu] on Linux.
-_METAL_ONLY = ("test_attention.py", "test_attention_dev.py", "test_fused.py")
+_METAL_ONLY = ("test_attention.py", "test_attention_dev.py", "test_fused.py", "test_cce.py")
 
 
 def pytest_collection_modifyitems(config, items):

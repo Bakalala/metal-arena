@@ -23,7 +23,9 @@ def main():
     p.add_argument("--dim", type=int, default=1024)
     p.add_argument("--vocab", type=int, default=151936)
     p.add_argument("--chunk", type=int, default=512)
-    p.add_argument("--variants", default="naive,chunked,sequential")
+    p.add_argument("--variants", default="naive,chunked,sequential,cce")
+    p.add_argument("--cce-config", default="", help="knobs for arena.cce.make_cce, e.g. bwd=atomic,dw_slots=128")
+    p.add_argument("--heads", default="frozen,trained")
     a = p.parse_args()
     D, V, C = a.dim, a.vocab, a.chunk
     dt = mx.bfloat16
@@ -57,10 +59,19 @@ def main():
 
         seq_w = make_seq_ce(chunk=C, head_grad=True)
         seq_f = make_seq_ce(chunk=C, head_grad=False)
-        for name, f in (("naive", naive), ("chunked", chunked), ("sequential", None)):
-            for train_w in (False, True):
+        from arena.cce import make_cce
+
+        from arena.train_step import parse_knobs
+
+        kn = parse_knobs(a.cce_config)
+        cce_w, cce_f = make_cce(head_grad=True, **kn), make_cce(head_grad=False, **kn)
+        for name, f in (("naive", naive), ("chunked", chunked), ("sequential", None), ("cce", None)):
+            for train_w in [h == "trained" for h in a.heads.split(",")]:
                 if name not in a.variants.split(","):
                     continue
+                if name == "cce":
+                    cf = cce_w if train_w else cce_f
+                    f = lambda h, W, t, cf=cf: cf(h, W, t)  # noqa: E731
                 if name == "sequential":
                     sf = seq_w if train_w else seq_f
                     f = lambda h, W, t, sf=sf: sf(h, W, t)  # noqa: E731
@@ -76,7 +87,7 @@ def main():
                         t0 = time.perf_counter()
                         mx.eval(fn(h, W, t))
                         ts.append(time.perf_counter() - t0)
-                    row = dict(T=T, variant=name, train_head=train_w, ms=statistics.median(ts) * 1e3,
+                    row = dict(T=T, variant=name, train_head=train_w, cce_config=a.cce_config if name == "cce" else "", ms=statistics.median(ts) * 1e3,
                                peak_extra_gib=(mx.get_peak_memory() - base) / 2**30)
                 except Exception as e:  # noqa: BLE001
                     row = dict(T=T, variant=name, train_head=train_w, error=str(e)[:160])
