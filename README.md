@@ -6,6 +6,8 @@ Model-level leaderboards compare engines (llama.cpp vs MLX tokens/sec). Nobody c
 
 metal-arena answers that kernel by kernel, for the ops that dominate **small-model inference and training** (Llama-3.2-1B shapes), and scores every result as a **% of this machine's measured roofline**, not just against the other backends. Training kernels (backward passes, fused loss, optimizer step) get equal weight. Almost nobody benchmarks those on a Mac.
 
+**Where this is going: making training on a Mac good.** The arena shows inference already running close to the hardware limit, while training kernels leave large gaps in both speed and memory (below). The target is a full fine-tune of a ~0.5B-parameter model on a 16 GB M4: tokens/sec, peak memory and the longest sequence that fits, against plain MLX, with every change measured before and after. Later: SSD offload of optimizer state, then several Macs. See [docs/training-plan.md](docs/training-plan.md).
+
 ![% of roofline per kernel and backend on an Apple M4](results/apple-m4-2026-12-09.png)
 
 ## The stack
@@ -57,7 +59,7 @@ All numbers below come from [`results/apple-m4-2026-12-09.json`](results/apple-m
 8. **Our hand-written Metal kernels** ([`arena/backends/mlx_metal.py`](arena/backends/mlx_metal.py)) are within 3 points of MLX on prefill-size inference ops but behind on one-token softmax (81% vs 88%). On training they lead on RMSNorm backward (83%), cross-entropy at V=32k (82%) and AdamW (99%), and trail on softmax backward (85% vs 90% for `torch.compile` and the Triton port) and cross-entropy at V=128k (57% vs MLX's 59%).
 9. **Measuring on a 16 GB machine needs care.** An early version queued all warm-up calls into one MLX graph. For the naive `linear_cross_entropy` that is 5 × 3 GB at once, and the machine swapped: the same row measured anywhere from 1.4 to 49 s. Warm-up now runs one synchronized round at a time, the harness drops its host-side reference outputs before timing, other apps (Docker's VM, browser) were closed, and a row is flagged **⚠swap** if the machine swapped more than 64 MiB out while it was being timed in any of the three runs. Nine rows are flagged: seven of the large `linear_cross_entropy` rows (up to 3 GB per call) and two Mojo rows just over the threshold (64–67 MiB).
 
-**Next:** bf16 variants of the training kernels (they halve `dW` and the activations), then a "fits in 16 GB" training demo. See [ROADMAP.md](ROADMAP.md).
+**Next:** a measured plain-MLX baseline for a full fine-tune of a ~0.5B model on this Mac (time and memory per operation), so every kernel from here on is judged by what it does to a real training step. See [docs/training-plan.md](docs/training-plan.md) and [ROADMAP.md](ROADMAP.md).
 
 ## Results
 
@@ -227,10 +229,13 @@ M1, M2, M3, M5, Pro, Max or Ultra: run `scripts/run_all.sh --large` and open a P
 
 ## Roadmap
 
-1. **Arena** (this): kernel languages × inference + training kernels × roofline. Results from other chips (M1–M5, Pro/Max/Ultra) via PRs.
-2. **Own kernels**: "Liger-Kernel for Apple Silicon". Next: a single Metal kernel for fused linear + cross-entropy that never writes the logits, then bf16 training kernels, fused RMSNorm/AdamW, attention backward.
-3. **"Fits in 16 GB" demo**: fine-tune a small model (e.g. Qwen3-0.6B) or train a ~100M model on a 16 GB Mac where the naive MLX/PyTorch path runs out of memory or swaps and ours fits; tokens/sec, peak memory and loss curves vs the naive baseline.
-- *Stretch, contributions welcome:* multi-Mac data-parallel training (MLX distributed). Not planned work: this project runs on one Mac.
+Goal: make training on a Mac good, starting with one 16 GB M4 ([plan](docs/training-plan.md)).
+
+1. **Arena** (done): kernel languages × inference + training kernels × roofline; now the measurement tool. Results from other chips via PRs.
+2. **Training baseline** (next): plain-MLX full fine-tune of a ~0.5B model; tokens/sec, peak memory, longest sequence that fits, time and memory per operation.
+3. **Our training kernels**, in order of measured share of the step: fused linear + cross-entropy (done, in place), bf16, fused RMSNorm, multi-tensor AdamW, attention backward.
+4. **Memory levers:** activation checkpointing; SSD offload of optimizer state (largest model that trains on 16 GB).
+5. **Several Macs** (once a second Mac is available): shard the state for capacity, then data-parallel for speed.
 
 Details: [ROADMAP.md](ROADMAP.md).
 
