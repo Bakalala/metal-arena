@@ -407,7 +407,24 @@ It works under `mx.compile`. Its bf16 gradients are at least as close to fp32 as
 - **It also makes a full fine-tune at 16,384 tokens reliable.** With the cache at its default, 2 of 3 runs swapped (1,000 and 362 MiB). With it off, the worst run swapped 17 MiB, against our 256 MiB limit.
 - A 1 GiB cap is the middle ground: about 1 GiB saved at ≤0.5% speed.
 - **Recommendation for long sequences on a 16 GB Mac:** `mx.set_cache_limit(0)`, or a small cap. The "doesn't fit" verdicts in the earlier sweeps were measured with the cache at its default, so they're pessimistic. A re-sweep with the cache off is next.
-- **Full 32,768 with the cache off still doesn't fit:** 120 tok/s, MLX peak 8.46 GiB, real footprint 8.76 GiB, swapped 999 MiB ([`long-seq.jsonl`](../results/train/long-seq.jsonl)). Full 16k with the cache at its default reached the same 8.76 GiB footprint and swapped in 2 of 3 runs. On this machine, with its usual apps open, swapping starts at roughly 8.5 GiB of real footprint. Past 16k, a full fine-tune needs less memory itself, not just less cache.
+- **Full 32,768 with the cache off still doesn't fit:** 120 tok/s, MLX peak 8.46 GiB, real footprint 8.76 GiB, swapped 999 MiB ([`long-seq.jsonl`](../results/train/long-seq.jsonl)). Full 16k with the cache at its default reached the same 8.76 GiB footprint and swapped in 2 of 3 runs. Past 16k, a full fine-tune needs less memory itself, not just less cache: about 5 GiB is fixed (weights, gradients, Adam state) before any sequence-length memory. (I first wrote that swapping starts near 8.5 GiB of footprint; the re-sweep below has LoRA 32k swapping at 7.05 GiB, so the threshold isn't that clean.)
+
+**Fair re-sweep: longest sequence that fits with the cache off for both stock and ours** (grad checkpointing; [`cacheoff-stock-gradckpt-run1.json`](../results/train/cacheoff-stock-gradckpt-run1.json), [`cacheoff-stack-run1.json`](../results/train/cacheoff-stack-run1.json); one run per cell):
+
+| | stock mlx-lm | ours (attention + CCE) |
+|---|---|---|
+| full 4,096 | 435 tok/s · footprint 6.87 GiB | – |
+| full 8,192 | 323 tok/s · 9.32 GiB · **swapped 459 MiB** | (fits: 5.46 GiB in the A/B above) |
+| full 16,384 | – | 198 tok/s · 6.37 GiB · no swap |
+| full 32,768 | – | 108 tok/s · 8.76 GiB · **swapped 3.4 GB** |
+| LoRA 8,192 | 491 tok/s · 7.10 GiB | (fits: 3.17 GiB in the A/B above) |
+| LoRA 16,384 | 326 tok/s · 12.02 GiB · **swapped 828 MiB** | 307 tok/s · 4.41 GiB · no swap |
+| LoRA 32,768 | – | 183 tok/s · 7.05 GiB · **swapped 682 MiB** |
+
+- **With the cache off on both sides, stock's limits don't move:** full fine-tune 4,096, LoRA 8,192.
+- **Ours:** full fine-tune **16,384** (4× stock) and LoRA **16,384** (2× stock). Footprints are measured by the OS.
+- LoRA 32k: cache-off runs swapped 716, 0 and 682 MiB, 1 clean in 3, so it doesn't fit reliably.
+- Full 32k: swapped 999 MiB and 3.4 GB in two runs, and the second was 10% slower (108 vs 120 tok/s).
 
 **Knob sweep, head + loss alone at 4,096 tokens** (one run per setting, [`cce-knobs.jsonl`](../results/train/cce-knobs.jsonl); stock: 877 ms frozen / 1,184 ms trained):
 - **Trained head: `bwd=atomic` is the one big lever.** 2,190 ms vs 3,051 ms default (−28%). It accumulates the head gradient with fp32 atomics in one kernel, so it does 4 products instead of 5 and isn't bitwise reproducible. Peak extra memory is 0.61 GiB vs 0.05 GiB, but still far below stock's 2.32 GiB.

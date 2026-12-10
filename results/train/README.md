@@ -38,3 +38,4 @@ Raw JSON from the training benchmarks. `summary.md` is generated from these by `
 | `footprint.jsonl` | OS footprint peak vs MLX peak, MLX buffer cache default vs off | `arena/train_step.py --cache-limit-mb 0` (here via `mx.set_cache_limit` + runpy) |
 | `swap-trace-lora32k.tsv` | 5 s trace of swap-outs, compressor, free memory and process footprint during a LoRA 32k step | scratchpad shell loop around `arena/train_step.py` |
 | `ab-cache-limit.jsonl` | interleaved 3-round A/B: MLX buffer cache default vs 1 GiB vs off; tok/s, MLX peak, OS footprint peak | `arena/train_step.py --cache-limit-mb {0,1024}` |
+| `cacheoff-stock-gradckpt-run1.json`, `cacheoff-stack-run1.json` | longest-sequence sweep with MLX's buffer cache off, stock mlx-lm vs ours (fair comparison) | `arena/train_step.py --sweep --grad-checkpoint --cache-limit-mb 0 ...` |
