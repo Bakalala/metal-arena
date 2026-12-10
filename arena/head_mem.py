@@ -34,13 +34,16 @@ def main():
         # PR #1983's pattern: per chunk, checkpointed (logits -> CE), summed.
         T = h.shape[0]
 
-        @mx.checkpoint
-        def piece(hc, W, tc):
-            return nn.losses.cross_entropy(hc @ W.T, tc).astype(mx.float32).sum()
+        def piece(tc):  # targets closed over: checkpoint differentiates all its arguments
+            @mx.checkpoint
+            def f(hc, W):
+                return nn.losses.cross_entropy(hc @ W.T, tc).astype(mx.float32).sum()
+
+            return f
 
         tot = mx.array(0.0)
         for s in range(0, T, C):
-            tot = tot + piece(h[s:s + C], W, t[s:s + C])
+            tot = tot + piece(t[s:s + C])(h[s:s + C], W)
         return tot / T
 
     for T in [int(s) for s in a.seqs.split(",")]:

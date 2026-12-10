@@ -195,7 +195,16 @@ Both get slower than with contiguous inputs; ours by 8–9 ms at 4,096 (95.3 →
 - **Transposed staging** (`dq_tr`, `dkv_tr`): slower at every setting (up to 570 ms).
 - **Trade-off:** dQ from atomic adds is not bitwise reproducible from run to run (it stays within one bf16 ulp of the reference).
 
-A 3-run confirmation at 1k–8k and the training-step impact of the best variant are next.
+**Best variant confirmed, 3 runs, same session** (fwd+bwd; [`attn-v3-*-run*.jsonl`](../results/train/)). All three ran a little slower in this session than in the earlier ones, so compare within a row:
+
+| T | MLX | our default | best (`fwd=own,dq_mode=atomic,dkv_kvtg=1`) | best vs MLX |
+|---|---|---|---|---|
+| 1,024 | 10.6 ms | 6.9 ms | 6.4 ms | **1.66×** |
+| 2,048 | 32.3 ms | 26.1 ms | 23.3 ms | **1.39×** |
+| 4,096 | 110.3 ms | 102.0 ms | 92.6 ms | **1.19×** |
+| 8,192 | 408.6 ms | 401.4 ms | 362.3 ms | **1.13×** |
+
+Its training-step impact (3-way interleaved A/B: MLX, our default, best) is running.
 
 ## Is training memory-bound or compute-bound?
 

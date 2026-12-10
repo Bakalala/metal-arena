@@ -1,0 +1,16 @@
+{"T": 1024, "impl": "sdpa_causal", "part": "fwd", "layout": "contig", "config": "", "ms": 2.271750010550022, "peak_extra_mib": 12.000003814697266}
+{"T": 1024, "impl": "sdpa_causal", "part": "fwd_bwd", "layout": "contig", "config": "", "ms": 10.73383295442909, "peak_extra_mib": 16.062992095947266}
+{"T": 1024, "impl": "ours_causal", "part": "fwd", "layout": "contig", "config": "", "ms": 1.9753749947994947, "peak_extra_mib": 12.000492095947266}
+{"T": 1024, "impl": "ours_causal", "part": "fwd_bwd", "layout": "contig", "config": "", "ms": 6.959457998163998, "peak_extra_mib": 8.0625}
+{"T": 2048, "impl": "sdpa_causal", "part": "fwd", "layout": "contig", "config": "", "ms": 6.3725829822942615, "peak_extra_mib": 24.000492095947266}
+{"T": 2048, "impl": "sdpa_causal", "part": "fwd_bwd", "layout": "contig", "config": "", "ms": 32.61291701346636, "peak_extra_mib": 8.125}
+{"T": 2048, "impl": "ours_causal", "part": "fwd", "layout": "contig", "config": "", "ms": 6.511084036901593, "peak_extra_mib": 24.000492095947266}
+{"T": 2048, "impl": "ours_causal", "part": "fwd_bwd", "layout": "contig", "config": "", "ms": 26.41458297148347, "peak_extra_mib": 56.375492095947266}
+{"T": 4096, "impl": "sdpa_causal", "part": "fwd", "layout": "contig", "config": "", "ms": 23.547624936327338, "peak_extra_mib": 48.000492095947266}
+{"T": 4096, "impl": "sdpa_causal", "part": "fwd_bwd", "layout": "contig", "config": "", "ms": 111.54037492815405, "peak_extra_mib": 64.25000381469727}
+{"T": 4096, "impl": "ours_causal", "part": "fwd", "layout": "contig", "config": "", "ms": 23.601167020387948, "peak_extra_mib": 48.000492095947266}
+{"T": 4096, "impl": "ours_causal", "part": "fwd_bwd", "layout": "contig", "config": "", "ms": 102.19087498262525, "peak_extra_mib": 32.25}
+{"T": 8192, "impl": "sdpa_causal", "part": "fwd", "layout": "contig", "config": "", "ms": 91.09116706531495, "peak_extra_mib": 96.0}
+{"T": 8192, "impl": "sdpa_causal", "part": "fwd_bwd", "layout": "contig", "config": "", "ms": 413.913834025152, "peak_extra_mib": 96.5}
+{"T": 8192, "impl": "ours_causal", "part": "fwd", "layout": "contig", "config": "", "ms": 90.84195806644857, "peak_extra_mib": 32.0}
+{"T": 8192, "impl": "ours_causal", "part": "fwd_bwd", "layout": "contig", "config": "", "ms": 402.6533750584349, "peak_extra_mib": 64.5}

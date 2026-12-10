@@ -17,3 +17,4 @@ Raw JSON from the training benchmarks. `summary.md` is generated from these by `
 | `attn-variants-sweep.jsonl` | our attention's kernel variants (`dq_mode`, `fwd`, `*_tr`, `dkv_kvtg`, ...) at T=4096 and 8192 | `arena/attn_probe.py --config ...` |
 | `ab-attn-interleaved.jsonl` | whole training step, MLX vs our attention alternating back to back in one session, 3 rounds | `arena/train_step.py --attn mlx|ours` |
 | `attn-layout-model-run*.jsonl` | attention with mlx-lm's transposed q/k/v layout, MLX vs ours, 3 runs | `arena/attn_probe.py --layout model` |
+| `attn-v3-{default,best,best8}-run*.jsonl` | our default vs the best variants (`fwd=own,dq_mode=atomic,dkv_kvtg=1`, and with `dkv_nsg=8`) vs MLX, 3 runs | `arena/attn_probe.py --config ...` |
