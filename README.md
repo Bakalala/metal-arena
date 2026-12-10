@@ -33,7 +33,7 @@ All numbers below come from [`results/apple-m4-2026-12-09.json`](results/apple-m
    - **MLX, softmax backward: 38%** (4.83 ms) vs 84–89% for our kernel, `torch.compile` and the Triton port.
    - **Cross-entropy (forward+backward) is the kernel where even the best implementation is furthest from the roofline:** no framework exceeds 66%, and at V=128k the best result is MLX's 59% (ours: 57%). PyTorch eager 19–20%, `torch.compile` 41–66%, the Triton port (Liger-style) 46–47%; our one-threadgroup-per-row kernel is best at V=32k (82%). A separate loss kernel has to read each `[T, V]` logits row twice (once for max/sum-exp, once for the gradient), so unless the row stays in cache it tops out near 67% of the read-once-write-once roofline. The real fix is to never write the logits at all (next item).
    - **AdamW:** PyTorch's own fused kernel (`torch._fused_adamw_`, what `AdamW(fused=True)` calls) reaches 64%. Our elementwise Metal kernel, `torch.compile`, the Triton port and MLX reach 88–91%.
-2. **Fused linear + cross-entropy (Phase 2, first version) cuts memory 2.5–7× at about the same speed (MLX naive → ours: 2.5×; PyTorch naive → Triton: 6.8×).** `linear_cross_entropy` takes the final hidden states `h[T, D]`, the LM-head weight `W[V, D]` and the targets, and returns the mean loss, `dh` and `dW`. The naive version writes the full `[T, V]` logits and their gradient. The fused versions process 256–512 tokens at a time, so only a slab of logits is ever live. At T=8192, D=2048, V=32k (fp32):
+2. **Fused linear + cross-entropy (Phase 2, first version) cuts peak memory at about the same speed:** 2.5–3.3× (ours) and 5–7× (Liger-style Triton) at T=8192. The saving is smaller (1.3–2×) at shorter sequences or bigger vocabularies, where the `[V, D]` `dW` buffer dominates. `linear_cross_entropy` takes the final hidden states `h[T, D]`, the LM-head weight `W[V, D]` and the targets, and returns the mean loss, `dh` and `dW`. The naive version writes the full `[T, V]` logits and their gradient. The fused versions process 256–512 tokens at a time, so only a slab of logits is ever live. At T=8192, D=2048, V=32k (fp32):
 
    | | peak extra memory | time | % of roofline |
    |---|---|---|---|
@@ -43,7 +43,7 @@ All numbers below come from [`results/apple-m4-2026-12-09.json`](results/apple-m
    | **ours** (MLX matmuls + our CE kernel per chunk) | **908 MiB** | 1.22 s | 80% |
    | **Triton port, Liger-style** (dlogits written in place) | **442 MiB** | 1.11 s ⚠swap | 87% |
 
-   The op is compute-bound (three `T×D×V` matmuls), so chunking costs little time. Our version keeps about twice Triton's memory because MLX can't update `dW` in place: each `addmm` allocates a new fp32 `[V, D]` buffer (250 MiB here) instead of reusing the old one. At V=128k the `dW` output alone is 1 GB, so the saving shrinks: 3.0 GB naive vs 2.4 GB ours vs 1.5 GB Triton. Building this found a real bug: with the gradient written over the logits, the Triton port's compiler assumes the two pointers don't alias and may move a load past those stores, which made the loss intermittently wrong by up to 9e-4. That was within the normal loss tolerance, so a dedicated regression test now checks it.
+   The op is compute-bound (three `T×D×V` matmuls), so chunking costs little time. Our version keeps about twice Triton's memory because MLX can't update `dW` in place: each `addmm` allocates a new fp32 `[V, D]` buffer (250 MiB here) instead of reusing the old one. At V=128k the `dW` output alone is 0.98 GiB, so the saving shrinks: 2.95 GiB naive vs 2.34 GiB ours vs 1.49 GiB Triton. Building this found a real bug: with the gradient written over the logits, the Triton port's compiler assumes the two pointers don't alias and may move a load past those stores, which made the loss intermittently wrong by up to 9e-4. That was within the normal loss tolerance, so a dedicated regression test now checks it.
 3. **4-bit inference is MLX's home turf.** `mx.quantized_matmul` runs MLX's q4 format at 88–92% of roofline. PyTorch has no fused kernel for it: dequantize-then-matmul is 1% eager (144 ms vs 1.45 ms for the LM head) and 22–34% compiled.
 4. **Decode attention:** MLX's `scaled_dot_product_attention` reaches 70% (1k context) and 90% (8k context); PyTorch's SDPA with GQA reaches 33% and 61%.
 5. **At batch 1, launch overhead is the whole story.** RMSNorm on one token moves 8 KB. Per call, with calls queued back to back: MLX 2.0 µs (ops share one graph evaluation), our Metal kernel 2.7 µs, PyTorch eager 3.9 µs, TileLang 5.5 µs, `torch.compile` 11.5 µs, Triton port 12.2 µs, numba-metal 41 µs, tinygrad 76 µs. A single isolated call (launch, then wait, with the GPU otherwise idle) takes 169–521 µs for this kernel across backends.
@@ -57,7 +57,7 @@ All numbers below come from [`results/apple-m4-2026-12-09.json`](results/apple-m
 
 Cell = **% of roofline** · median time per call. Higher is better; 100 = the measured hardware ceiling. A backend that fails the correctness check gets no time. `–` = not implemented for that backend. The training section ends with a peak-memory table.
 
-<!-- RESULTS:START (generated from results/apple-m4-2026-12-09.md) -->
+<!-- RESULTS:START (generated from results/apple-m4-2026-12-09.md by scripts/update_readme.py) -->
 Machine: Apple M4 (10-core GPU, 16.0 GB), macOS 27.2.1
 
 Packages: python 3.12.13, numpy 2.5.5, mlx 0.32.5, torch 2.15.0, matplotlib 3.11.2, tinygrad 0.14.0, triton 3.9.0+gitfaeadbc2, tilelang 0.1.16, numba 0.67.0, numba-metal 0.1.0.dev0. Run: 2026-12-09T20:22:12.
@@ -104,7 +104,7 @@ Cell = **% of roofline** · median time per call (higher % is better; 100% = at 
 
 #### Peak extra device memory per call (training kernels)
 
-Device memory one call needs on top of its inputs, outputs included (MiB; lower is better). `–` = not measured for this backend (torch.compile, tinygrad) or not implemented. Method: [docs/methodology.md](../docs/methodology.md#peak-memory).
+Device memory one call needs on top of its inputs, outputs included (MiB; lower is better). `–` = not measured for this backend (torch.compile, tinygrad) or not implemented. Method: [docs/methodology.md](docs/methodology.md#peak-memory).
 
 | kernel | config | mlx_ops | mlx_metal | torch_mps | torch_compile | tinygrad | triton_msl | tilelang | mojo | numba_metal |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -211,6 +211,7 @@ python -m arena report results/<file>.json        # regenerate .md and .png
 python -m arena report main.json --merge side.json  # merge a backend run from another venv
 python -m arena combine run1.json run2.json run3.json --out results/<chip>-<date>.json  # per-row median of repeated runs
 python scripts/repeatability.py run*.json         # spread between repeated runs
+python scripts/update_readme.py results/<file>.md   # paste a results table into this README
 pytest -q
 ```
 
