@@ -1,0 +1,75 @@
+"""Peak memory and time of the LM head + loss alone, forward + backward, per loss variant.
+
+Isolates why mlx-lm PR #1983's chunked loss lowers peak memory for LoRA (frozen
+head) but raises it for a full fine-tune (trainable tied head): with a trainable
+head, each chunk contributes its own [V, D] weight gradient.
+
+  python -m arena.head_mem --seqs 2048,4096,8192
+Prints one JSON line per (variant, trainable head, T).
+"""
+import argparse
+import json
+import statistics
+import time
+
+
+def main():
+    import mlx.core as mx
+    import mlx.nn as nn
+
+
+    p = argparse.ArgumentParser()
+    p.add_argument("--seqs", default="2048,4096,8192")
+    p.add_argument("--dim", type=int, default=1024)
+    p.add_argument("--vocab", type=int, default=151936)
+    p.add_argument("--chunk", type=int, default=512)
+    a = p.parse_args()
+    D, V, C = a.dim, a.vocab, a.chunk
+    dt = mx.bfloat16
+
+    def naive(h, W, t):
+        return nn.losses.cross_entropy(h @ W.T, t).astype(mx.float32).mean()
+
+    def chunked(h, W, t):
+        # PR #1983's pattern: per chunk, checkpointed (logits -> CE), summed.
+        T = h.shape[0]
+
+        @mx.checkpoint
+        def piece(hc, W, tc):
+            return nn.losses.cross_entropy(hc @ W.T, tc).astype(mx.float32).sum()
+
+        tot = mx.array(0.0)
+        for s in range(0, T, C):
+            tot = tot + piece(h[s:s + C], W, t[s:s + C])
+        return tot / T
+
+    for T in [int(s) for s in a.seqs.split(",")]:
+        mx.random.seed(0)
+        h = (mx.random.normal((T, D)) * 0.5).astype(dt)
+        W = (mx.random.normal((V, D)) * 0.02).astype(dt)
+        t = mx.random.randint(0, V, (T,))
+        mx.eval(h, W, t)
+        for name, f in (("naive", naive), ("chunked", chunked)):
+            for train_w in (False, True):
+                argn = (0, 1) if train_w else 0
+                fn = mx.compile(mx.value_and_grad(f, argnums=argn))
+                try:
+                    mx.eval(fn(h, W, t))
+                    mx.clear_cache()
+                    mx.reset_peak_memory()
+                    base = mx.get_active_memory()
+                    ts = []
+                    for _ in range(3):
+                        t0 = time.perf_counter()
+                        mx.eval(fn(h, W, t))
+                        ts.append(time.perf_counter() - t0)
+                    row = dict(T=T, variant=name, train_head=train_w, ms=statistics.median(ts) * 1e3,
+                               peak_extra_gib=(mx.get_peak_memory() - base) / 2**30)
+                except Exception as e:  # noqa: BLE001
+                    row = dict(T=T, variant=name, train_head=train_w, error=str(e)[:160])
+                print(json.dumps(row), flush=True)
+                mx.clear_cache()
+
+
+if __name__ == "__main__":
+    main()

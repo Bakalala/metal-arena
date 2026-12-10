@@ -57,6 +57,16 @@ Medians of 3 runs unless marked.
 
 At 4,096 tokens (LoRA), attention alone is 4,019 ms against 1,242 ms for the MLP.
 
+**How close each part already is to the hardware.** This is arithmetic on the measured times: FLOPs of each part's matmuls over the M4's measured bf16 matmul peak of 3.72 TFLOP/s. Full fine-tune, 2,048 tokens.
+
+| part | FLOPs (fwd + bwd) | time at peak | measured | % of peak |
+|---|---|---|---|---|
+| MLP, 28 layers | 3.25 T | 873 ms | 1,007 ms | **87%** |
+| LM head + loss | 1.91 T | 514 ms | 616 ms | **83%** |
+| attention, 28 layers: projections + core | 2.16 T + 1.68 T | 582 + 453 ms | 1,566 ms | **55%** |
+
+Inside attention, the core kernel alone takes 31.6 ms × 28 = 885 ms for work that would take 453 ms at peak. **The attention core is the only part of the step far from the hardware limit.** That's why it's the first kernel we work on, and why other fused kernels (MLP, RMSNorm, AdamW) are not worth it here.
+
 **Inside attention** ([`arena/attn_probe.py`](../arena/attn_probe.py), 16 query / 8 KV heads, d=128, causal, 3 runs):
 - MLX's `mx.fast.scaled_dot_product_attention` never stores the attention matrix (memory is flat) and skips the masked half.
 - Its forward runs at 2.8–3.2 TFLOP/s (2k–8k tokens; the bf16 matmul peak is 3.72).
@@ -148,7 +158,13 @@ The first version kept Q/dO and K/V rows in registers and was *slower* than MLX 
 - **Memory.** Peak drops by up to 0.48 GiB at short lengths without checkpointing, and barely moves with it. It fits no new sequence length.
 - **The LoRA setup gains less** because it trains only the last 16 layers: the first 12 never run an attention backward.
 
-Next: our own forward that writes the logsumexp, plus a fused backward with atomic dQ adds. That cuts the backward from 7 matmul-sized products to 5. Variants are in `arena/attention.py` (`fwd="own"`, `dq_mode="atomic"`), being timed.
+**Variant sweep** (fwd+bwd, single run each, [`attn-variants-sweep.jsonl`](../results/train/attn-variants-sweep.jsonl)). In this sweep MLX took 107.0 ms at 4,096 tokens and 404.8 ms at 8,192; our default 98.0 and 393.2.
+- **Fastest:** our own forward that writes the logsumexp (`fwd="own"`), plus a single backward kernel that adds dQ with fp32 atomics (`dq_mode="atomic"`), with K staged once in threadgroup memory (`dkv_kvtg=1`). It does 5 matmul-sized products instead of 7 and took **93.1 ms and 368.9 ms**, 1.15× and 1.10× MLX. With 8 simdgroups (`dkv_nsg=8`): 92.9 and 365.5 ms.
+- **Atomics alone**, without our forward: level with the default (107.1 / 430.1 ms). The extra statistics pass eats what the atomics save.
+- **Transposed staging** (`dq_tr`, `dkv_tr`): slower at every setting (up to 570 ms).
+- **Trade-off:** dQ from atomic adds is not bitwise reproducible from run to run (it stays within one bf16 ulp of the reference).
+
+A 3-run confirmation at 1k–8k and the training-step impact of the best variant are next.
 
 ## Is training memory-bound or compute-bound?
 
