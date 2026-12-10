@@ -347,7 +347,14 @@ It works under `mx.compile`. Its bf16 gradients are at least as close to fp32 as
 
 - **A full fine-tune of a 0.6B model now trains on 16,384-token sequences on a 16 GB M4.** Stock mlx-lm tops out at 4,096 with checkpointing, so that's 4×. In this run the step peaked at 6.02 GiB and nothing swapped.
 - Our attention adds 1–8% speed on top of CCE and trims 0.2–0.4 GiB.
-- **Swap noise:** by this point the machine held 2.4 of 3 GB swap from earlier large runs. A 5.23 GiB full-4k peak that ran clean in one run swapped 326 MiB in the next, and that also made the sweep skip full 8k. Those runs are being repeated one by one, and all of this needs re-checking after a reboot.
+- **Reruns of the configurations the sweep skipped** ([`long-seq.jsonl`](../results/train/long-seq.jsonl)):
+  - full 4,096, both kernels: 385 tok/s · 5.23 GiB, no swap;
+  - full 8,192, both kernels: 295 tok/s · 5.17 GiB, no swap;
+  - full 8,192, CCE alone: 288 tok/s · 5.17 GiB, swapped 324 MiB.
+- **Swap noise:** by this point the machine held 1.8–2.4 of 3 GB swap from earlier large runs.
+  - Full 8,192 with CCE alone has now run 5 times at an identical 5.17 GiB peak. It swapped 0, 0, 171, 514 and 324 MiB.
+  - At a ~5 GiB peak on a 16 GB machine, the swap figure tonight tracks the machine's state, not the configuration. The sweep's "doesn't fit" verdicts at these peaks, including the one that skipped full 8k, are not reliable.
+  - The fit claims above rest on runs that showed no swap. They need re-checking after a reboot.
 
 **Knob sweep, head + loss alone at 4,096 tokens** (one run per setting, [`cce-knobs.jsonl`](../results/train/cce-knobs.jsonl); stock: 877 ms frozen / 1,184 ms trained):
 - **Trained head: `bwd=atomic` is the one big lever.** 2,190 ms vs 3,051 ms default (−28%). It accumulates the head gradient with fp32 atomics in one kernel, so it does 4 products instead of 5 and isn't bitwise reproducible. Peak extra memory is 0.61 GiB vs 0.05 GiB, but still far below stock's 2.32 GiB.
