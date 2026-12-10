@@ -365,7 +365,7 @@ It works under `mx.compile`. Its bf16 gradients are at least as close to fp32 as
 | full 16,384 | off | 199 | 6.02 GiB | **0** (2nd clean run) |
 | full 32,768 | off | 120 | 8.52 GiB | 524 MiB |
 
-- **The buffer cache isn't what swaps at 32k.** Turning it off changes nothing consistently, and speed is identical.
+- ~~The buffer cache isn't what swaps at 32k~~ **(wrong, corrected below):** this was judged from the system swap counter alone, which is noisy. The process footprint shows the cache is 2–3.5 GiB of the real memory use.
 - **Full 16,384 is confirmed** by a second clean run.
 - **A full fine-tune runs at 32,768 tokens** with an 8.52 GiB peak and steady step times (273 s each), but it swaps, so it doesn't count as fitting.
 - LoRA 32k swaps at a 6.65 GiB peak while full 16k doesn't at 6.02 GiB; explained below (the buffer cache adds 2–3.5 GiB that the peak doesn't count). The "isn't the cause" verdict above was drawn from the swap counter alone and was wrong.
