@@ -92,6 +92,7 @@ One row per change, against stock mlx-lm on the same machine.
 | 1b. + our forward, single-pass atomic backward (**current default**) | 1.66× / 1.39× / 1.19× / 1.13× | **+7.5–9.4% at 1–2k, +4.7% at 4k, +1.9% at 8k** | 0 to −0.32 GiB | unchanged |
 | 3. our cut cross-entropy (`--loss cce`) + grad checkpointing | head + loss memory 0.08 vs 2.32 GiB at 8k; 2.0–2.5× slower alone (untuned) | −6% to −25% (smaller at long lengths) | full 8k: 8.98 → 5.17 GiB; LoRA 16k: 11.89 → 4.49 GiB | **full 4,096 → 8,192; LoRA 8,192 → 16,384** |
 | 4. our attention + our CCE + grad checkpointing | – | about +1–8% vs CCE alone | −0.2 to −0.4 GiB vs CCE alone | **full fine-tune 4,096 → 16,384** (6.02 GiB, no swap, short run); LoRA 16,384 at 4.09 GiB |
+| 5. MLX buffer cache off (`--cache-limit-mb 0`) | – | −1% to −3% | real (OS) footprint −1.4 to −2.4 GiB; MLX's own peak unchanged | full 16,384 reliable: swapped 0 / 0 / 17 MiB vs 0 / 1,000 / 362 |
 
 ### 1. Our attention backward ([`arena/attention.py`](../arena/attention.py))
 
@@ -387,7 +388,25 @@ It works under `mx.compile`. Its bf16 gradients are at least as close to fp32 as
 - This explains the earlier swap noise. At a "5–6 GiB" MLX peak, the machine was really holding 7–10 GiB.
 - Caveat: one earlier cache-off LoRA 32k run (`cache-limit.jsonl`) still swapped 716 MiB, so that configuration has 1 clean run out of 2.
 - Full 16,384 with the cache at its default has had 2 clean runs out of 3.
-- An interleaved 3-round A/B (cache default / off / 1 GiB) is running to pin down the speed cost.
+
+**Interleaved 3-round A/B** (both kernels + grad checkpointing; [`ab-cache-limit.jsonl`](../results/train/ab-cache-limit.jsonl)):
+
+| setup | MLX buffer cache | tok/s (median) | speed | OS footprint peak | swapped per run (MiB) |
+|---|---|---|---|---|---|
+| full 8,192 | default | 296 | – | 7.39 GiB | 0, 0, 506 |
+| full 8,192 | 1 GiB cap | 295 | -0.4% | 6.46 GiB | 0, 0, 0 |
+| full 8,192 | off | 292 | -1.5% | **5.46 GiB** | 0, 0, 0 |
+| full 16,384 | default | 200 | – | 8.76 GiB | 0, 1000, 362 |
+| full 16,384 | 1 GiB cap | 200 | +0.3% | 7.06 GiB | 562, 0, 0 |
+| full 16,384 | off | 198 | -0.9% | **6.34 GiB** | 0, 0, 17 |
+| lora 8,192 | default | 466 | – | 4.60 GiB | 0, 0, 0 |
+| lora 8,192 | 1 GiB cap | 464 | -0.5% | 3.70 GiB | 0, 0, 0 |
+| lora 8,192 | off | 453 | -2.8% | **3.17 GiB** | 0, 0, 0 |
+
+- **Turning the cache off (`--cache-limit-mb 0`) cuts the real footprint by 1.4–2.4 GiB for 1–3% speed.**
+- **It also makes a full fine-tune at 16,384 tokens reliable.** With the cache at its default, 2 of 3 runs swapped (1,000 and 362 MiB). With it off, the worst run swapped 17 MiB, against our 256 MiB limit.
+- A 1 GiB cap is the middle ground: about 1 GiB saved at ≤0.5% speed.
+- **Recommendation for long sequences on a 16 GB Mac:** `mx.set_cache_limit(0)`, or a small cap. The "doesn't fit" verdicts in the earlier sweeps were measured with the cache at its default, so they're pessimistic. A re-sweep with the cache off is next.
 
 **Knob sweep, head + loss alone at 4,096 tokens** (one run per setting, [`cce-knobs.jsonl`](../results/train/cce-knobs.jsonl); stock: 877 ms frozen / 1,184 ms trained):
 - **Trained head: `bwd=atomic` is the one big lever.** 2,190 ms vs 3,051 ms default (−28%). It accumulates the head gradient with fp32 atomics in one kernel, so it does 4 products instead of 5 and isn't bitwise reproducible. Peak extra memory is 0.61 GiB vs 0.05 GiB, but still far below stock's 2.32 GiB.
