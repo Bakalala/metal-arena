@@ -444,6 +444,28 @@ It works under `mx.compile`. Its bf16 gradients are at least as close to fp32 as
 - Scattered swap of 0.2–0.5 GiB appeared in both arms. With 2.4 of 3 GB swap already in use, it's environmental; peak memory is the comparison.
 - **Full 16k** peaks at only 6.33 GiB but swapped 361 MiB, against our 256 MiB limit. By then the machine held 2.7 GB of swap from the night's runs, so this needs a re-test on a fresh boot.
 
+### 3b. Faster CCE kernels (in development: [`arena/cce_dev.py`](../arena/cce_dev.py), not yet in the training step)
+
+The diagnosis: the per-tile fp32 read-modify-write of the dh/dW accumulators dominated, at about 80 GB of traffic per product at 4k tokens. The new kernels:
+- keep a 32-row × D fp32 accumulator in registers across a 1,024-thread threadgroup, so each output is written once;
+- use a **flash-style forward** that also returns Σ softmax·W, which makes the frozen-head dh elementwise (2 products instead of 3);
+- use a deterministic dW kernel with no fp32 scratch and no atomics (4 products for a trained head).
+
+Tests: 57 in `tests/test_cce_dev.py`, all passing.
+
+Head + loss alone (median of 3 runs; [`cce-dev-head-4096.jsonl`](../results/train/cce-dev-head-4096.jsonl), [`cce-dev-head-8192.jsonl`](../results/train/cce-dev-head-8192.jsonl)):
+
+| variant | 4,096 frozen | 4,096 trained | 8,192 frozen | 8,192 trained |
+|---|---|---|---|---|
+| stock | 892 ms | 1,253 ms | 2,005 ms | 2,788 ms |
+| cce.py default | 1,846 | 3,466 | 3,851 | 7,094 |
+| **cce_dev default** | **956** | **1,841** | **1,998** | **3,775** |
+
+- **About 1.9× faster than cce.py.** The frozen head is now level with stock; the trained head is 1.35–1.5× stock.
+- Extra memory at 8k stays at 0.13–0.46 GiB, against stock's 2.32.
+- The machine was noisy during these runs (other apps active, ±20% single-run spread). Every variant, cce.py included, was slower than in the earlier knob sweep, so compare within this table.
+- **Next:** an interleaved whole-step A/B, and swapping it in for `--loss cce` if it holds.
+
 ## Is training memory-bound or compute-bound?
 
 Both, in three different ways. The figures in this section are arithmetic for planning, not measurements. The baseline will replace them.
