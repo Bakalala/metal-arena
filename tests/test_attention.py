@@ -93,7 +93,9 @@ def test_tuning_knobs(knobs):
     saved = {t: dict(c) for t, c in A.CONFIG.items()}
     try:
         for dt in (mx.float32, mx.bfloat16):
-            kn = dict(knobs)
+            # These tile knobs exercise the two-kernel recompute path (bf16's default is now
+            # the atomic path, whose larger kernel B doesn't fit every tile size).
+            kn = dict(fwd="sdpa", dq_mode="recompute", dkv_kvtg=0, **knobs)
             if dt == mx.float32:  # fp32 tiles are twice as big: stay under 32 KiB
                 kn = {key: min(val, 24) if key in ("dq_bk", "dkv_bq") else val for key, val in kn.items()}
             A.set_config(dt, **kn)

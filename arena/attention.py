@@ -817,14 +817,21 @@ _ROWDOT_SRC = """
 #   fwd:   item * ((fwd_tr ? d * (fwd_bk + pad) : fwd_bk * ld) + fwd_bk * ld)
 # Defaults from a sweep on an M4 at Qwen3-0.6B shapes (bf16, d=128, T=4096): keeping Q/dO or K/V
 # rows in registers (dq_reg / dkv_reg = True) spilled and cost ~20% each; re-reading them is faster.
-# The dq_mode / *_tr / dkv_kvtg / st_* variants are untimed so far; defaults keep the timed path.
+# Variant sweep (T=4096 / 8192) and a 3-way training-step A/B picked, for bf16 / fp16:
+#   fwd="own" (our forward writes the logsumexp) + dq_mode="atomic" (one backward kernel adds
+#   dQ with fp32 atomics) + dkv_kvtg=1 (K staged once in threadgroup memory):
+#   1.66x / 1.39x / 1.19x / 1.13x MLX at 1k / 2k / 4k / 8k; training step +7.5-9.4% at 1-2k.
+#   Trade-off: dQ is not bitwise reproducible run to run (atomic add order). For bitwise
+#   reproducibility use set_config(dt, fwd="sdpa", dq_mode="recompute", dkv_kvtg=0).
+# fp32 keeps the recompute path (its tiles are twice the bytes; only bf16 was swept).
 _DEFAULT = dict(dq_mode="recompute", dq_nsg=4, dq_bk=32, dq_reg=False, dq_tr=0,
                 dkv_nsg=4, dkv_bq=16, dkv_reg=False, dkv_tr=False, dkv_kvtg=0,
                 st_nsg=4, st_bk=32, st_tr=True,
                 fwd="sdpa", fwd_nsg=4, fwd_bk=16, fwd_tr=True)
+_FAST = dict(fwd="own", dq_mode="atomic", dkv_kvtg=1)
 CONFIG = {
-    mx.bfloat16: dict(_DEFAULT),
-    mx.float16: dict(_DEFAULT),
+    mx.bfloat16: dict(_DEFAULT, **_FAST),
+    mx.float16: dict(_DEFAULT, **_FAST),
     mx.float32: dict(_DEFAULT, dq_bk=16, dkv_bq=16),
 }
 TG_MEM_LIMIT = 32768

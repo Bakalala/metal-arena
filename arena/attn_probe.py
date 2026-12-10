@@ -23,12 +23,15 @@ def main():
     p.add_argument("--head-dim", type=int, default=128)
     p.add_argument("--dtype", default="bfloat16")
     p.add_argument("--impls", default="sdpa_causal,sdpa_nomask,naive_causal")
+    p.add_argument("--module", default="attention", help="ours: arena.<module> (attention or attention_dev)")
     p.add_argument("--layout", default="contig", choices=["contig", "model"],
                    help="model: q/k/v and the output gradient are [B,T,H,d] transposed to [B,H,T,d], as in mlx-lm")
     p.add_argument("--config", default="", help="ours: knobs for arena.attention.set_config, e.g. dq_bk=32,dkv_bq=16")
     a = p.parse_args()
     if a.config:
-        from arena import attention as A
+        import importlib
+
+        A = importlib.import_module(f"arena.{a.module}")
 
         def val(v):
             if v in ("True", "False"):
@@ -72,8 +75,9 @@ def main():
             return (o * r).astype(mx.float32).sum()
 
         def ours(q, k, v):
-            from arena.attention import attention
+            import importlib
 
+            attention = importlib.import_module(f"arena.{a.module}").attention
             return (attention(q, k, v, scale) * r).astype(mx.float32).sum()
 
         impls = {"sdpa_causal": fast("causal"), "sdpa_nomask": fast(None), "naive_causal": naive, "ours_causal": ours}
@@ -91,7 +95,7 @@ def main():
                         t = time.perf_counter()
                         mx.eval(fn(q, k, v))
                         ts.append(time.perf_counter() - t)
-                    row = dict(T=T, impl=name, part=part, layout=a.layout, config=a.config, ms=statistics.median(ts) * 1e3,
+                    row = dict(T=T, impl=name, part=part, module=a.module, layout=a.layout, config=a.config, ms=statistics.median(ts) * 1e3,
                                peak_extra_mib=(mx.get_peak_memory() - base) / 2**20)
                 except Exception as e:  # noqa: BLE001
                     row = dict(T=T, impl=name, part=part, error=str(e)[:160])

@@ -88,7 +88,8 @@ One row per change, against stock mlx-lm on the same machine.
 | change | kernel alone | training step (same-session A/B) | peak memory | longest sequence that fits |
 |---|---|---|---|---|
 | *(baseline: mlx-lm 0.32.2, stock)* | MLX attention backward at 1.7–2.2 TFLOP/s | full 2k: 650 tok/s; LoRA 4k: 803 tok/s | full 2k: 8.28 GiB | full 2,048 / LoRA 4,096 (8,192 / 16,384 with checkpointing + chunked loss) |
-| 1. our attention backward | 1.54× / 1.28× / 1.12× / 1.03× MLX at 1k / 2k / 4k / 8k | **+5–7% at 1–2k, +3% at 4k, +1% at 8k** | up to −0.48 GiB | unchanged |
+| 1a. our attention backward (first version) | 1.54× / 1.28× / 1.12× / 1.03× MLX at 1k / 2k / 4k / 8k | +5–7% at 1–2k, +3% at 4k, +1% at 8k | up to −0.48 GiB | unchanged |
+| 1b. + our forward, single-pass atomic backward (**current default**) | 1.66× / 1.39× / 1.19× / 1.13× | **+7.5–9.4% at 1–2k, +4.7% at 4k, +1.9% at 8k** | −0.16 to −0.32 GiB | unchanged |
 
 ### 1. Our attention backward ([`arena/attention.py`](../arena/attention.py))
 
@@ -204,7 +205,17 @@ Both get slower than with contiguous inputs; ours by 8–9 ms at 4,096 (95.3 →
 | 4,096 | 110.3 ms | 102.0 ms | 92.6 ms | **1.19×** |
 | 8,192 | 408.6 ms | 401.4 ms | 362.3 ms | **1.13×** |
 
-Its training-step impact (3-way interleaved A/B: MLX, our default, best) is running.
+**Training step, 3-way interleaved A/B** (MLX, our first default, best variant; back to back in one session, 3 rounds; [`ab3-attn-interleaved.jsonl`](../results/train/ab3-attn-interleaved.jsonl)):
+
+| setup | MLX attention | our default | best variant | best, each round |
+|---|---|---|---|---|
+| full 1,024 | 675 tok/s · 6.21 GiB | 726 (+7.5%) · 5.78 | 738 (**+9.4%**) · 5.89 | +6.1%, +10.2%, +8.2% |
+| full 2,048 | 621 tok/s · 8.28 GiB | 656 (+5.7%) · 7.90 | 667 (**+7.5%**) · 8.12 | +7.5%, +7.6%, +7.9% |
+| lora 4,096 | 804 tok/s · 8.87 GiB | 830 (+3.2%) · 8.60 | 842 (**+4.7%**) · 8.60 | +5.2%, +4.7%, +3.6% |
+| full 4,096 + grad ckpt | 437 tok/s · 6.54 GiB | 451 (+3.1%) · 6.38 | 458 (**+4.7%**) · 6.38 | +4.0%, +5.0%, +4.7% |
+| lora 8,192 + grad ckpt + chunked loss | 479 tok/s · 5.32 GiB | 484 (+1.0%) · 5.32 | 489 (**+1.9%**) · 5.32 | +1.8%, +2.1%, +1.9% |
+
+The best variant wins in every configuration and every round, so it's now the default for bf16 and fp16. The old path stays one `set_config` call away for bitwise-reproducible dQ.
 
 ## Is training memory-bound or compute-bound?
 

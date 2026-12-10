@@ -66,11 +66,7 @@ Model: Qwen3-0.6B shapes (598.9M params), batch 1, bf16, mlx 0.32.5 / mlx-lm 0.3
 1. **Stock mlx-lm fits a full fine-tune up to 2,048 tokens (650 tok/s, 8.28 GiB) and LoRA up to 4,096 (803 tok/s).** The next length runs out of memory. Gradient checkpointing (built in) plus mlx-lm's open chunked-loss PR #1983 stretches LoRA to 8,192 tokens and runs 16,384 with some swapping.
 2. **PyTorch MPS + Hugging Face is 1.7–1.8× slower** (LoRA at 512 tokens: 702 vs 1,216 tok/s). Its full fine-tune runs out of memory at 2,048 tokens, and LoRA at 2,048 swapped 38.6 GiB (58 tok/s, 1 run).
 3. **Attention is the one part far from the hardware.** The MLP runs at 87% of the bf16 matmul peak and the LM head plus loss at 83%. Attention runs at 55%, because MLX's attention backward reaches only 1.7–2.2 TFLOP/s against 2.8–3.2 for its forward.
-4. **Our attention backward** ([`arena/attention.py`](arena/attention.py), FlashAttention-2-style Metal kernels under MLX's forward) is 1.54× / 1.28× / 1.12× faster than MLX's at 1k / 2k / 4k tokens. In a same-session A/B of the whole training step:
-   - **+5–7% tokens/sec at 1–2k tokens**, +3% at 4k, +1% at 8k;
-   - up to 0.48 GiB less peak memory.
-
-   A faster variant (our own forward plus an atomic single-pass backward) is being confirmed.
+4. **Our attention** ([`arena/attention.py`](arena/attention.py)): Metal kernels for the forward (writing the logsumexp) and a single-pass FlashAttention-2-style backward with atomic dQ adds. It's 1.66× / 1.39× / 1.19× / 1.13× faster than MLX's fwd+bwd at 1k / 2k / 4k / 8k tokens. In a same-session interleaved A/B of the whole training step: **+7.5–9.4% tokens/sec at 1–2k tokens**, +4.7% at 4k, +1.9% at 8k, and slightly less peak memory. A first two-kernel version gave +5–7%.
 5. **Not every fused kernel helps.** Our fused linear + cross-entropy wins in isolation but loses inside a training step at these shapes. It can't run under `mx.compile`, and with a 152k vocabulary its extra `[V, D]` buffers cost as much as the logits they save.
 
 ## Results
@@ -245,7 +241,7 @@ Goal: make training on a Mac good, starting with one 16 GB M4 ([plan](docs/train
 
 1. **Arena** (done): kernel languages × inference + training kernels × roofline; now the measurement tool. Results from other chips via PRs.
 2. **Training baseline** (done): mlx-lm vs PyTorch MPS on Qwen3-0.6B shapes; tokens/sec, peak memory, longest sequence that fits, time per part of the step.
-3. **Our training kernels**, in order of measured share of the step: attention backward (first version done: +5–7% per step at 1–2k tokens; faster variant in progress). The MLP, LM head and optimizer already run at 83–87% of peak, so fused kernels for them are not worth it here.
+3. **Our training kernels**, in order of measured share of the step: attention forward + backward (done: +7.5–9.4% per training step at 1–2k tokens; next: read strided inputs without copies). The MLP, LM head and optimizer already run at 83–87% of peak, so fused kernels for them are not worth it here.
 4. **Memory levers:** activation checkpointing; SSD offload of optimizer state (largest model that trains on 16 GB).
 5. **Several Macs** (once a second Mac is available): shard the state for capacity, then data-parallel for speed.
 

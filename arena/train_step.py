@@ -44,14 +44,17 @@ def parse_knobs(spec):
     return {k: val(v) for k, v in (kv.split("=") for kv in spec.split(","))} if spec else {}
 
 
-def use_our_attention(config=""):
+def use_our_attention(config="", module="attention"):
     """Route mlx-lm Qwen3's causal self-attention (no KV cache, i.e. training)
     through arena.attention (MLX forward + our FlashAttention-2-style backward)."""
     import mlx_lm.models.qwen3 as q3
 
     import mlx.core as mx
 
-    from arena.attention import attention, set_config
+    import importlib
+
+    _m = importlib.import_module(f"arena.{module}")
+    attention, set_config = _m.attention, _m.set_config
 
     if config:
         for dt in (mx.bfloat16, mx.float16):
@@ -100,7 +103,7 @@ def run_one(a):
 
     maybe_set_recommended_wired_limit()
     if a.attn == "ours":
-        use_our_attention(a.attn_config)
+        use_our_attention(a.attn_config, a.attn_module)
     mx.random.seed(0)
     model = build(a.mode, a.dtype)
     n_params = sum(v.size for _, v in tree_flatten(model.parameters()))
@@ -151,7 +154,7 @@ def run_one(a):
     swapped = (sw1 - sw0) if sw0 is not None and sw1 is not None else None
     med = statistics.median(times)
     return dict(
-        mode=a.mode, loss_impl=a.loss, attn=a.attn, attn_config=a.attn_config, seq=T, batch=B, dtype=a.dtype, compile=a.compile,
+        mode=a.mode, loss_impl=a.loss, attn=a.attn, attn_config=a.attn_config, attn_module=a.attn_module, seq=T, batch=B, dtype=a.dtype, compile=a.compile,
         grad_checkpoint=a.grad_checkpoint, params=n_params, trainable_params=n_train,
         step_s_median=med, step_s_all=times, tokens_per_s=B * T / med,
         peak_bytes=mx.get_peak_memory(), static_bytes=static, warmup_s=warm_s,
@@ -244,7 +247,7 @@ def sweep(a):
             for seq in [int(s) for s in a.seqs.split(",")]:
                 cmd = [sys.executable, "-m", "arena.train_step", "--mode", mode, "--loss", loss,
                        "--seq", str(seq), "--batch", str(a.batch), "--steps", str(a.steps),
-                       "--dtype", a.dtype] + (["--grad-checkpoint"] if a.grad_checkpoint else []) + ([] if a.compile else ["--no-compile"]) + ["--attn", a.attn] + (["--attn-config", a.attn_config] if a.attn_config else [])
+                       "--dtype", a.dtype] + (["--grad-checkpoint"] if a.grad_checkpoint else []) + ([] if a.compile else ["--no-compile"]) + ["--attn", a.attn] + (["--attn-config", a.attn_config] if a.attn_config else []) + ["--attn-module", a.attn_module]
                 t = time.perf_counter()
                 try:
                     p = subprocess.run(cmd, capture_output=True, text=True, timeout=a.timeout)
@@ -283,6 +286,7 @@ def main():
     p.add_argument("--no-compile", dest="compile", action="store_false")
     p.add_argument("--grad-checkpoint", action="store_true")
     p.add_argument("--attn", default="mlx", choices=["mlx", "ours"])
+    p.add_argument("--attn-module", default="attention", help="arena.<module> for --attn ours")
     p.add_argument("--attn-config", default="", help="knobs for arena.attention, e.g. fwd=own,dq_mode=atomic")
     p.add_argument("--sweep", action="store_true")
     p.add_argument("--modes", default="full,lora")
