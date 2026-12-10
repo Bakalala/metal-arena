@@ -26,32 +26,33 @@ See [docs/landscape.md](docs/landscape.md) for everything that exists in this sp
 
 ## What we found (Apple M4, 10-core GPU, 16 GB)
 
-All numbers below come from [`results/apple-m4-2026-12-09.json`](results/apple-m4-2026-12-09.json). Each time is the **median of three full runs** (per-run files in [`results/repeat/`](results/repeat/)). Per row, the three runs' medians differ by 2.1% (median) and 128 of 141 rows are within 10%. Measured ceilings: **111 GB/s** DRAM bandwidth (Apple's datasheet: 120 GB/s), **3.72 TFLOP/s** fp16 and **3.31 TFLOP/s** fp32 matmul. These are results from **one machine** (a base M4 with 16 GB). Chips with more bandwidth per GPU core will shift some of them, so results from other Macs are welcome (see below).
+All numbers below come from [`results/apple-m4-2026-12-09.json`](results/apple-m4-2026-12-09.json). Each time is the **median of three full runs** on a quiet machine (per-run files in [`results/repeat/`](results/repeat/)). Per row, the three runs' medians differ by 1.2% (median), and 138 of 147 rows are within 10%. Measured ceilings: **111 GB/s** DRAM bandwidth (Apple's datasheet: 120 GB/s), **3.72 TFLOP/s** fp16 and **3.30 TFLOP/s** fp32 matmul. These are results from **one machine** (a base M4 with 16 GB). Chips with more bandwidth per GPU core will shift some of them, so results from other Macs are welcome (see below).
 
-1. **Training kernels sit further from the roofline than inference kernels.** Taking the best of MLX, PyTorch eager and `torch.compile` for each kernel, the median is 92% of roofline for inference (non-decode configs) and 80% for the memory-bound training kernels (softmax backward, RMSNorm backward, cross-entropy, AdamW). The framework you actually use matters more than the median suggests:
-   - **PyTorch eager, RMSNorm backward: 8% of roofline** (10.9 ms: autograd's backward of `F.rms_norm` on a saved graph). Our fused Metal kernel: 84% (1.09 ms), **10× faster**. MLX's autodiff of `mx.fast.rms_norm` is close (80%). *(An earlier version of this README said 6% / 13.7×. That PyTorch row also timed the forward pass, unlike every other backend; a review caught it.)*
-   - **MLX, softmax backward: 38%** (4.83 ms) vs 84–89% for our kernel, `torch.compile` and the Triton port.
-   - **Cross-entropy (forward+backward) is the kernel where even the best implementation is furthest from the roofline:** no framework exceeds 66%, and at V=128k the best result is MLX's 59% (ours: 57%). PyTorch eager 19–20%, `torch.compile` 41–66%, the Triton port (Liger-style) 46–47%; our one-threadgroup-per-row kernel is best at V=32k (82%). A separate loss kernel has to read each `[T, V]` logits row twice (once for max/sum-exp, once for the gradient), so unless the row stays in cache it tops out near 67% of the read-once-write-once roofline. The real fix is to never write the logits at all (next item).
-   - **AdamW:** PyTorch's own fused kernel (`torch._fused_adamw_`, what `AdamW(fused=True)` calls) reaches 64%. Our elementwise Metal kernel, `torch.compile`, the Triton port and MLX reach 88–91%.
+1. **Training kernels sit further from the roofline than inference kernels.** Taking the best of MLX, PyTorch eager and `torch.compile` for each kernel, the median is 91% of roofline for inference (non-decode configs) and 80% for the memory-bound training kernels (softmax backward, RMSNorm backward, cross-entropy, AdamW). The framework you actually use matters more than the median suggests:
+   - **PyTorch eager, RMSNorm backward: 8% of roofline** (10.8 ms: autograd's backward of `F.rms_norm` on a saved graph). Our fused Metal kernel: 83% (1.09 ms), **10× faster**. MLX's autodiff of `mx.fast.rms_norm` is close (80%). *(An earlier version of this README said 6% / 13.7×. That PyTorch row also timed the forward pass, unlike every other backend; a review caught it.)*
+   - **MLX, softmax backward: 38%** (4.77 ms) vs 85–90% for our kernel, `torch.compile`, the Triton port and Mojo.
+   - **Cross-entropy (forward+backward) is the kernel where even the best implementation is furthest from the roofline:** no framework exceeds 66%, and at V=128k the best result is MLX's 59% (ours: 57%). PyTorch eager 20%, `torch.compile` 41–66%, the Triton port (Liger-style) 45–47%, Mojo 41–57%; our one-threadgroup-per-row kernel is best at V=32k (82%). A separate loss kernel has to read each `[T, V]` logits row twice (once for max/sum-exp, once for the gradient), so unless the row stays in cache it tops out near 67% of the read-once-write-once roofline. The real fix is to never write the logits at all (next item).
+   - **AdamW:** PyTorch's own fused kernel (`torch._fused_adamw_`, what `AdamW(fused=True)` calls) reaches 64%. Our elementwise Metal kernel reaches 99%; `torch.compile` and the Triton port 90–91%; MLX and Mojo 86%.
 2. **Fused linear + cross-entropy (Phase 2, first version) cuts peak memory at about the same speed:** 2.5–3.3× (ours) and 5–7× (Liger-style Triton) at T=8192. The saving is smaller (1.3–2×) at shorter sequences or bigger vocabularies, where the `[V, D]` `dW` buffer dominates. `linear_cross_entropy` takes the final hidden states `h[T, D]`, the LM-head weight `W[V, D]` and the targets, and returns the mean loss, `dh` and `dW`. The naive version writes the full `[T, V]` logits and their gradient. The fused versions process 256–512 tokens at a time, so only a slab of logits is ever live. At T=8192, D=2048, V=32k (fp32):
 
    | | peak extra memory | time | % of roofline |
    |---|---|---|---|
-   | MLX, naive | 2,314 MiB | 1.33 s ⚠swap | 73% |
-   | PyTorch eager, naive | 3,024 MiB | 1.13 s | 86% |
-   | `torch.compile`, naive | not measured | 1.08 s | 90% |
-   | **ours** (MLX matmuls + our CE kernel per chunk) | **908 MiB** | 1.22 s | 80% |
-   | **Triton port, Liger-style** (dlogits written in place) | **442 MiB** | 1.11 s ⚠swap | 87% |
+   | MLX, naive | 2,314 MiB | 1.29 s | 76% |
+   | PyTorch eager, naive | 3,024 MiB | 1.14 s | 86% |
+   | `torch.compile`, naive | not measured | 1.07 s ⚠swap | 91% |
+   | **ours** (MLX matmuls + our CE kernel per chunk) | **908 MiB** | 1.21 s | 81% |
+   | **Triton port, Liger-style** (dlogits written in place) | **442 MiB** | 1.09 s | 90% |
 
-   The op is compute-bound (three `T×D×V` matmuls), so chunking costs little time. Our version keeps about twice Triton's memory because MLX can't update `dW` in place: each `addmm` allocates a new fp32 `[V, D]` buffer (250 MiB here) instead of reusing the old one. At V=128k the `dW` output alone is 0.98 GiB, so the saving shrinks: 2.95 GiB naive vs 2.34 GiB ours vs 1.49 GiB Triton. Building this found a real bug: with the gradient written over the logits, the Triton port's compiler assumes the two pointers don't alias and may move a load past those stores, which made the loss intermittently wrong by up to 9e-4. That was within the normal loss tolerance, so a dedicated regression test now checks it.
-3. **4-bit inference is MLX's home turf.** `mx.quantized_matmul` runs MLX's q4 format at 88–92% of roofline. PyTorch has no fused kernel for it: dequantize-then-matmul is 1% eager (144 ms vs 1.45 ms for the LM head) and 22–34% compiled.
-4. **Decode attention:** MLX's `scaled_dot_product_attention` reaches 70% (1k context) and 90% (8k context); PyTorch's SDPA with GQA reaches 33% and 61%.
-5. **At batch 1, launch overhead is the whole story.** RMSNorm on one token moves 8 KB. Per call, with calls queued back to back: MLX 2.0 µs (ops share one graph evaluation), our Metal kernel 2.7 µs, PyTorch eager 3.9 µs, TileLang 5.5 µs, `torch.compile` 11.5 µs, Triton port 12.2 µs, numba-metal 41 µs, tinygrad 76 µs. A single isolated call (launch, then wait, with the GPU otherwise idle) takes 169–521 µs for this kernel across backends.
-6. **The third-party languages are viable on Metal.** On the simple memory-bound kernels (prefill rmsnorm/softmax/SwiGLU, gemv), TileLang reaches 75–86% of roofline and numba-metal 80–86% with straightforward one-threadgroup-per-row code; the Triton port reaches 56–91% and tinygrad 41–88%. The rough edges are in the tooling: TileLang's `T.reduce_*` has no Metal lowering yet, the Triton port is very sensitive to `num_warps` (its default made loop-heavy kernels up to 10× slower), and numba-metal needed two in-process fixes to run on this machine (see below).
-7. **Our hand-written Metal kernels** ([`arena/backends/mlx_metal.py`](arena/backends/mlx_metal.py)) are within 2 points of MLX on prefill-size inference ops but behind on one-token softmax (81% vs 91%). On training they lead on RMSNorm backward (84%) and cross-entropy at V=32k (82%), tie on AdamW (91% vs 88–90%), and trail on softmax backward (84% vs the Triton port's 89%) and cross-entropy at V=128k (57% vs MLX's 59%).
-8. **Measuring on a 16 GB machine needs care.** An early version queued all warm-up calls into one MLX graph. For the naive `linear_cross_entropy` that is 5 × 3 GB at once, and the machine swapped: the same row measured anywhere from 1.4 to 49 s. Warm-up now runs one synchronized round at a time, and a row is flagged **⚠swap** if the machine swapped more than 64 MiB out while it was being timed. Six rows are flagged, all in the largest configs (the flag was recorded in one of the three full runs and in the Triton re-runs).
+   The op is compute-bound (three `T×D×V` matmuls), so chunking costs little time. Our version keeps about twice Triton's memory because MLX can't update `dW` in place: each `addmm` allocates a new fp32 `[V, D]` buffer (250 MiB here) instead of reusing the old one. The floor is the outputs themselves (`dW` + `dh` = 314 MiB here). At V=128k the `dW` output alone is 0.98 GiB, so the saving shrinks: 2.95 GiB naive vs 2.33 GiB ours vs 1.49 GiB Triton. Building this found a real bug: with the gradient written over the logits, the Triton port's compiler assumes the two pointers don't alias and may move a load past those stores, which made the loss intermittently wrong by up to 9e-4. That was within the normal loss tolerance, so a dedicated regression test now checks it.
+3. **4-bit inference is MLX's home turf.** `mx.quantized_matmul` runs MLX's q4 format at 88–91% of roofline. PyTorch has no fused kernel for it: dequantize-then-matmul is 1% eager (144 ms vs 1.46 ms for the LM head) and 22–33% compiled.
+4. **Decode attention:** MLX's `scaled_dot_product_attention` reaches 69% (1k context) and 90% (8k context); PyTorch's SDPA with GQA reaches 33% and 61%.
+5. **At batch 1, launch overhead is the whole story.** RMSNorm on one token moves 8 KB. Per call, with calls queued back to back: MLX 2.0 µs (ops share one graph evaluation), our Metal kernel 2.8 µs, PyTorch eager 3.9 µs, TileLang 5.4 µs, `torch.compile` 11.4 µs, Triton port 11.9 µs, numba-metal 42 µs, tinygrad 78 µs. A single isolated call (launch, then wait, with the GPU otherwise idle) takes 191–530 µs for this kernel across backends.
+6. **The third-party languages are viable on Metal.** On the simple memory-bound kernels (prefill rmsnorm/softmax/SwiGLU, gemv), TileLang reaches 75–86% of roofline and numba-metal 79–85% with straightforward one-threadgroup-per-row code; the Triton port reaches 56–90% and tinygrad 41–88%. The rough edges are in the tooling: TileLang's `T.reduce_*` has no Metal lowering yet, the Triton port is very sensitive to `num_warps` (its default made loop-heavy kernels up to 10× slower), and numba-metal needed two in-process fixes to run on this machine (see below).
+7. **Mojo works on the Apple GPU once full Xcode and its Metal toolchain are installed.** Without them, every GPU kernel build failed: Mojo links kernels into a `.metallib` with Apple's offline Metal compiler. Four fp32 kernels, written as plain one-threadgroup-per-row loops with Mojo's `block.sum`/`block.max` and called from Python through a Mojo extension module: softmax 86% (prefill), softmax backward 85%, AdamW 86%, cross-entropy 57% (V=32k) / 41% (V=128k). The Python → Mojo call costs about 29 µs per one-token softmax, in numba-metal's range.
+8. **Our hand-written Metal kernels** ([`arena/backends/mlx_metal.py`](arena/backends/mlx_metal.py)) are within 3 points of MLX on prefill-size inference ops but behind on one-token softmax (81% vs 88%). On training they lead on RMSNorm backward (83%), cross-entropy at V=32k (82%) and AdamW (99%), and trail on softmax backward (85% vs 90% for `torch.compile` and the Triton port) and cross-entropy at V=128k (57% vs MLX's 59%).
+9. **Measuring on a 16 GB machine needs care.** An early version queued all warm-up calls into one MLX graph. For the naive `linear_cross_entropy` that is 5 × 3 GB at once, and the machine swapped: the same row measured anywhere from 1.4 to 49 s. Warm-up now runs one synchronized round at a time, the harness drops its host-side reference outputs before timing, other apps (Docker's VM, browser) were closed, and a row is flagged **⚠swap** if the machine swapped more than 64 MiB out while it was being timed in any of the three runs. Ten rows are flagged: eight of the large `linear_cross_entropy` rows (up to 3 GB per call) and two Mojo rows just over the threshold (64–67 MiB).
 
-**Next:** a single Metal kernel for fused linear + cross-entropy that computes logits tiles with simdgroup matrix ops and never writes them to memory, bf16 variants of the training kernels, then attention backward. See [ROADMAP.md](ROADMAP.md).
+**Next:** in-place `dW` accumulation for our fused linear + cross-entropy (target: below the Triton version's memory at the same speed), bf16 variants of the training kernels, then a "fits in 16 GB" training demo. See [ROADMAP.md](ROADMAP.md).
 
 ## Results
 
@@ -60,11 +61,11 @@ Cell = **% of roofline** · median time per call. Higher is better; 100 = the me
 <!-- RESULTS:START (generated from results/apple-m4-2026-12-09.md by scripts/update_readme.py) -->
 Machine: Apple M4 (10-core GPU, 16.0 GB), macOS 27.2.1
 
-Packages: python 3.12.13, numpy 2.5.5, mlx 0.32.5, torch 2.15.0, matplotlib 3.11.2, tinygrad 0.14.0, triton 3.9.0+gitfaeadbc2, tilelang 0.1.16, numba 0.67.0, numba-metal 0.1.0.dev0. Run: 2026-12-09T20:22:12.
+Packages: python 3.12.13, numpy 2.5.5, mlx 0.32.5, torch 2.15.0, matplotlib 3.11.2, tinygrad 0.14.0, triton 3.9.0+gitfaeadbc2, tilelang 0.1.16, numba 0.67.0, numba-metal 0.1.0.dev0, mojo 1.2.0, modular 26.7.0. Run: 2026-12-09T22:17:14.
 
-Each time is the **median of 3 full runs** (per row, the run with the middle median). Spread of the per-run medians (max/min − 1): median 2.1%, 104/141 rows within 5%, max 36%. Run timestamps: 2026-12-09T20:22:12, 2026-12-09T20:35:01, 2026-12-09T20:48:04.
+Each time is the **median of 3 full runs** (per row, the run with the middle median). Spread of the per-run medians (max/min − 1): median 1.2%, 122/147 rows within 5%, max 36%. Run timestamps: 2026-12-09T22:17:14, 2026-12-09T22:29:56, 2026-12-09T22:42:46.
 
-Measured ceilings: **111 GB/s** DRAM bandwidth (Apple's published figure: 120 GB/s), **3.72 TFLOP/s** fp16 matmul, **3.31 TFLOP/s** fp32 matmul.
+Measured ceilings: **111 GB/s** DRAM bandwidth (Apple's published figure: 120 GB/s), **3.72 TFLOP/s** fp16 matmul, **3.30 TFLOP/s** fp32 matmul.
 
 Cell = **% of roofline** · median time per call (higher % is better; 100% = at the measured hardware limit). `✗ wrong` = failed correctness (no time shown), `–` = not implemented, `n/a` = backend unavailable, `⚠ceiling suspect` = above 100% of the measured ceiling, `⚠non-linear` = extra queued calls cost less than half the average call (possible deduplication or caching), `⚠swap` = the machine swapped > 64 MiB out while this row was timed (memory pressure; time unreliable).
 
@@ -72,35 +73,35 @@ Cell = **% of roofline** · median time per call (higher % is better; 100% = at 
 
 | kernel | config | bound | mlx_ops | mlx_metal | torch_mps | torch_compile | tinygrad | triton_msl | tilelang | mojo | numba_metal |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| rmsnorm | decode | memory | **5%** · 2.0 µs | **4%** · 2.7 µs | **3%** · 3.9 µs | **1%** · 11.5 µs | **0%** · 76.4 µs | **1%** · 12.2 µs | **2%** · 5.5 µs | n/a | **0%** · 41.3 µs |
-| rmsnorm | prefill | memory | **88%** · 172.8 µs | **87%** · 173.5 µs | **89%** · 169.9 µs | **83%** · 183.4 µs | **56%** · 272.6 µs | **56%** · 269.9 µs | **84%** · 180.5 µs | n/a | **80%** · 190.4 µs |
-| softmax | decode | memory | **91%** · 10.4 µs | **81%** · 11.7 µs | **66%** · 14.3 µs | **52%** · 18.4 µs | **14%** · 68.3 µs | **41%** · 23.2 µs | **48%** · 19.6 µs | n/a | **30%** · 31.7 µs |
-| softmax | prefill | memory | **89%** · 1.36 ms | **88%** · 1.38 ms | **88%** · 1.37 ms | **91%** · 1.34 ms | **41%** · 2.97 ms | **89%** · 1.36 ms | **86%** · 1.40 ms | n/a | **86%** · 1.40 ms |
-| silu_mul | decode | memory | **17%** · 2.6 µs | **16%** · 2.8 µs | **10%** · 4.4 µs | **4%** · 10.9 µs | **1%** · 81.5 µs | **5%** · 8.2 µs | – | n/a | – |
-| silu_mul | prefill | memory | **90%** · 1.01 ms | **88%** · 1.03 ms | **55%** · 1.67 ms | **91%** · 995.8 µs | **88%** · 1.04 ms | **91%** · 999.9 µs | – | n/a | – |
-| gemv | up | memory | **88%** · 346.2 µs | – | **84%** · 360.9 µs | **100%** · 304.0 µs | **80%** · 379.0 µs | **75%** · 403.7 µs | **80%** · 378.5 µs | n/a | **83%** · 365.6 µs |
-| gemv | down | memory | **88%** · 344.1 µs | – | **86%** · 354.3 µs | **98%** · 310.8 µs | **84%** · 359.8 µs | **64%** · 475.8 µs | **75%** · 404.1 µs | n/a | **82%** · 371.8 µs |
-| gemv | lm_head | memory | **87%** · 5.46 ms | – | **92%** · 5.16 ms | **100%** · 4.75 ms | **78%** · 6.12 ms | **81%** · 5.87 ms | **82%** · 5.80 ms | n/a | **83%** · 5.75 ms |
-| gemm | prefill | compute | **100%** · 4.64 ms | – | **95%** · 4.85 ms | **95%** · 4.87 ms | **100%** · 4.62 ms | – | – | n/a | – |
-| q4_gemv | up | memory | **92%** · 93.3 µs | – | **1%** · 9.48 ms | **22%** · 383.0 µs | **27%** · 317.3 µs | – | – | n/a | – |
-| q4_gemv | down | memory | **88%** · 97.0 µs | – | **1%** · 9.47 ms | **34%** · 253.4 µs | **66%** · 128.9 µs | – | – | n/a | – |
-| q4_gemv | lm_head | memory | **92%** · 1.45 ms | – | **1%** · 144.49 ms | **23%** · 5.79 ms | **16%** · 8.61 ms | – | – | n/a | – |
-| attention_decode | S1024 | memory | **70%** · 27.2 µs | – | **33%** · 58.0 µs | **29%** · 65.6 µs | **17%** · 109.3 µs | – | – | n/a | – |
-| attention_decode | S8192 | memory | **90%** · 168.9 µs | – | **61%** · 248.1 µs | **59%** · 258.0 µs | **10%** · 1.53 ms | – | – | n/a | – |
+| rmsnorm | decode | memory | **5%** · 2.0 µs | **4%** · 2.8 µs | **3%** · 3.9 µs | **1%** · 11.4 µs | **0%** · 77.6 µs | **1%** · 11.9 µs | **2%** · 5.4 µs | – | **0%** · 41.9 µs |
+| rmsnorm | prefill | memory | **90%** · 168.2 µs | **88%** · 170.7 µs | **89%** · 169.6 µs | **83%** · 180.8 µs | **57%** · 263.5 µs | **56%** · 269.5 µs | **84%** · 180.2 µs | – | **79%** · 189.9 µs |
+| softmax | decode | memory | **88%** · 10.7 µs | **81%** · 11.6 µs | **63%** · 14.8 µs | **51%** · 18.6 µs | **14%** · 69.2 µs | **41%** · 23.1 µs | **47%** · 19.8 µs | **32%** · 29.4 µs | **29%** · 31.9 µs |
+| softmax | prefill | memory | **89%** · 1.35 ms | **87%** · 1.39 ms | **88%** · 1.37 ms | **91%** · 1.32 ms | **40%** · 2.98 ms | **88%** · 1.38 ms | **86%** · 1.40 ms | **86%** · 1.41 ms ⚠swap | **85%** · 1.42 ms |
+| silu_mul | decode | memory | **17%** · 2.6 µs | **15%** · 2.9 µs | **10%** · 4.4 µs | **4%** · 10.8 µs | **1%** · 84.7 µs | **6%** · 8.0 µs | – | – | – |
+| silu_mul | prefill | memory | **89%** · 1.01 ms | **88%** · 1.02 ms | **54%** · 1.66 ms | **91%** · 995.3 µs | **88%** · 1.03 ms | **90%** · 1.00 ms | – | – | – |
+| gemv | up | memory | **87%** · 345.0 µs | – | **87%** · 347.4 µs | **99%** · 305.0 µs | **80%** · 377.7 µs | **75%** · 401.0 µs | **80%** · 377.4 µs | – | **83%** · 361.7 µs |
+| gemv | down | memory | **87%** · 345.5 µs | – | **85%** · 354.4 µs | **97%** · 310.9 µs | **84%** · 359.7 µs | **65%** · 464.2 µs | **75%** · 402.8 µs | – | **81%** · 371.2 µs |
+| gemv | lm_head | memory | **87%** · 5.43 ms | – | **93%** · 5.08 ms | **100%** · 4.72 ms | **78%** · 6.06 ms | **80%** · 5.88 ms | **83%** · 5.69 ms | – | **83%** · 5.65 ms |
+| gemm | prefill | compute | **100%** · 4.64 ms | – | **95%** · 4.85 ms | **95%** · 4.87 ms | **100%** · 4.62 ms | – | – | – | – |
+| q4_gemv | up | memory | **91%** · 93.0 µs | – | **1%** · 9.46 ms | **22%** · 386.9 µs | **27%** · 314.5 µs | – | – | – | – |
+| q4_gemv | down | memory | **88%** · 96.8 µs | – | **1%** · 9.46 ms | **33%** · 257.5 µs | **66%** · 128.1 µs | – | – | – | – |
+| q4_gemv | lm_head | memory | **91%** · 1.46 ms | – | **1%** · 143.77 ms | **23%** · 5.77 ms | **15%** · 8.62 ms | – | – | – | – |
+| attention_decode | S1024 | memory | **69%** · 27.2 µs | – | **33%** · 57.7 µs | **29%** · 65.2 µs | **18%** · 107.1 µs | – | – | – | – |
+| attention_decode | S8192 | memory | **90%** · 167.6 µs | – | **61%** · 245.5 µs | **60%** · 253.1 µs | **10%** · 1.54 ms | – | – | – | – |
 
 #### Training kernels
 
 | kernel | config | bound | mlx_ops | mlx_metal | torch_mps | torch_compile | tinygrad | triton_msl | tilelang | mojo | numba_metal |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| softmax_bwd | train | memory | **38%** · 4.83 ms | **84%** · 2.16 ms | **53%** · 3.41 ms | **86%** · 2.12 ms | **47%** · 3.88 ms | **89%** · 2.04 ms | – | n/a | – |
-| rmsnorm_bwd | train | memory | **80%** · 1.14 ms | **84%** · 1.09 ms | **8%** · 10.88 ms | **34%** · 2.64 ms | **16%** · 5.68 ms | **36%** · 2.52 ms | – | n/a | – |
-| cross_entropy | V32k | memory | **59%** · 1.99 ms | **82%** · 1.45 ms | **20%** · 5.93 ms | **66%** · 1.79 ms | **27%** · 4.37 ms | **47%** · 2.52 ms | – | n/a | – |
-| cross_entropy | V128k | memory | **59%** · 8.04 ms | **57%** · 8.34 ms | **19%** · 25.28 ms ⚠swap | **41%** · 11.57 ms | **25%** · 19.30 ms | **46%** · 10.38 ms | – | n/a | – |
-| adamw_step | 16M | memory | **88%** · 4.85 ms | **91%** · 4.67 ms | **64%** · 6.66 ms | **90%** · 4.71 ms | **53%** · 8.02 ms | **90%** · 4.73 ms | – | n/a | – |
-| linear_bwd | train | compute | **99%** · 2.62 ms | – | **100%** · 2.60 ms | **99%** · 2.62 ms | **76%** · 3.43 ms | – | – | n/a | – |
-| linear_cross_entropy | V32k | compute | **81%** · 302.01 ms | **82%** · 297.21 ms | **86%** · 282.55 ms | **91%** · 266.79 ms | **35%** · 696.57 ms | **89%** · 273.04 ms | – | n/a | – |
-| linear_cross_entropy | T8k_V32k | compute | **73%** · 1331.00 ms ⚠swap | **80%** · 1216.36 ms | **86%** · 1131.39 ms | **90%** · 1080.19 ms | **27%** · 3645.01 ms ⚠swap | **87%** · 1114.87 ms ⚠swap | – | n/a | – |
-| linear_cross_entropy | V128k | compute | **70%** · 1387.85 ms | **75%** · 1302.36 ms | **81%** · 1202.12 ms | **85%** · 1150.64 ms ⚠swap | **22%** · 4382.23 ms ⚠swap | **68%** · 1439.08 ms | – | n/a | – |
+| softmax_bwd | train | memory | **38%** · 4.77 ms | **85%** · 2.12 ms | **53%** · 3.40 ms | **90%** · 2.00 ms | **47%** · 3.86 ms | **90%** · 2.01 ms | – | **85%** · 2.12 ms ⚠swap | – |
+| rmsnorm_bwd | train | memory | **80%** · 1.13 ms | **83%** · 1.09 ms | **8%** · 10.84 ms | **34%** · 2.64 ms | **17%** · 5.36 ms | **36%** · 2.54 ms | – | – | – |
+| cross_entropy | V32k | memory | **60%** · 1.97 ms | **82%** · 1.44 ms | **20%** · 5.88 ms | **66%** · 1.78 ms | **27%** · 4.32 ms | **47%** · 2.53 ms | – | **57%** · 2.06 ms | – |
+| cross_entropy | V128k | memory | **59%** · 7.96 ms | **57%** · 8.29 ms | **20%** · 23.97 ms | **41%** · 11.45 ms | **25%** · 19.12 ms | **45%** · 10.43 ms | – | **41%** · 11.41 ms | – |
+| adamw_step | 16M | memory | **86%** · 4.92 ms | **99%** · 4.25 ms | **64%** · 6.64 ms | **90%** · 4.67 ms | **53%** · 7.99 ms | **91%** · 4.64 ms | – | **86%** · 4.92 ms | – |
+| linear_bwd | train | compute | **99%** · 2.62 ms | – | **100%** · 2.60 ms | **99%** · 2.62 ms | **75%** · 3.45 ms | – | – | – | – |
+| linear_cross_entropy | V32k | compute | **81%** · 301.12 ms | **83%** · 292.53 ms | **87%** · 282.05 ms | **92%** · 266.15 ms | **35%** · 697.95 ms ⚠swap | **89%** · 274.52 ms ⚠swap | – | – | – |
+| linear_cross_entropy | T8k_V32k | compute | **76%** · 1290.43 ms | **81%** · 1207.54 ms | **86%** · 1136.84 ms | **91%** · 1069.00 ms ⚠swap | **27%** · 3651.76 ms ⚠swap | **90%** · 1088.67 ms | – | – | – |
+| linear_cross_entropy | V128k | compute | **70%** · 1388.28 ms ⚠swap | **75%** · 1302.43 ms ⚠swap | **82%** · 1195.15 ms | **85%** · 1147.64 ms ⚠swap | **23%** · 4315.98 ms ⚠swap | **70%** · 1391.89 ms | – | – | – |
 
 #### Peak extra device memory per call (training kernels)
 
@@ -114,15 +115,16 @@ Device memory one call needs on top of its inputs, outputs included (MiB; lower 
 | cross_entropy | V128k | 251 | 251 | 756 | – | – | 252 | – | – | – |
 | adamw_step | 16M | 192 | 192 | 0 | – | – | 192 | – | – | – |
 | linear_bwd | train | 20 | – | 20 | – | – | – | – | – | – |
-| linear_cross_entropy | V32k | 766 | 602 | 772 | – | – | 394 | – | – | – |
+| linear_cross_entropy | V32k | 766 | 600 | 772 | – | – | 394 | – | – | – |
 | linear_cross_entropy | T8k_V32k | 2,314 | 908 | 3,024 | – | – | 442 | – | – | – |
-| linear_cross_entropy | V128k | 3,022 | 2,392 | 3,040 | – | – | 1,528 | – | – | – |
+| linear_cross_entropy | V128k | 3,022 | 2,390 | 3,040 | – | – | 1,528 | – | – | – |
 
 Notes:
 - `mlx_metal` / `linear_cross_entropy`: fused: chunks of FLCE_CHUNK tokens; MLX matmuls + our CE kernel per chunk; only a [chunk, V] slab of logits is ever live
 - `mlx_ops` / `cross_entropy`: mx.value_and_grad (fwd+bwd)
 - `mlx_ops` / `linear_cross_entropy`: naive: mx.value_and_grad of CE(h @ W.T), full [T, V] logits
 - `mlx_ops` / `rmsnorm_bwd`: mx.vjp of mx.fast.rms_norm (forward output unused, so lazily never computed)
+- `mojo` / `cross_entropy`: loss rows on GPU; the final mean over T rows is taken on the host (not timed)
 - `numba_metal` / `gemv`: 8 rows x 32 lanes per threadgroup, scalar fp16 loads
 - `numba_metal` / `rmsnorm`: one 256-thread threadgroup per row, shared-memory tree reduction
 - `numba_metal` / `softmax`: one 256-thread threadgroup per row, shared-memory tree reduction
@@ -148,9 +150,6 @@ Notes:
 - `triton_msl` / `rmsnorm_bwd`: Liger-style row kernel + dw partials (1 row/program was fastest here)
 - `triton_msl` / `softmax`: one program per row, whole row in one block
 
-Unavailable backends:
-- `mojo`: Mojo 1.2.0 / modular 26.7.0 cannot build Apple-GPU kernels here: 'error: Metal Compiler failed to compile metallib' / 'xcrun: error: unable to find utility "metal", not a developer tool or in PATH'. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` (only Command Line Tools installed).
-
 Backends: `mlx_ops` = MLX built-in ops; `mlx_metal` = Ours: hand-written Metal (mx.fast.metal_kernel); `torch_mps` = PyTorch eager (MPS); `torch_compile` = torch.compile (Inductor, MPS); `tinygrad` = tinygrad (METAL, TinyJit); `triton_msl` = Triton (Metal port: mocusez/triton-metal); `tilelang` = TileLang (Metal target, torch MPS tensors); `mojo` = Mojo (Apple GPU via DeviceContext); `numba_metal` = numba-metal (Numba-style @metal.jit kernels).
 <!-- RESULTS:END -->
 
@@ -168,7 +167,7 @@ Full-size bar chart: [`results/apple-m4-2026-12-09-bars.png`](results/apple-m4-2
 | `triton_msl` | ✅ 9 kernels | [mocusez/triton-metal](https://github.com/mocusez/triton-metal) port (Triton 3.9.0, cp312 wheel), runs `@triton.jit` on torch MPS tensors. Launch params tuned by a small sweep. [triton-msl](https://github.com/bledden/triton-msl) only ships its native wheel for Python 3.14: not tried yet |
 | `tilelang` | ✅ 3 kernels | TileLang 0.1.16, `target="metal"`. Two issues found: `T.reduce_max`/`T.reduce_sum` have no Metal implementation (reductions hand-written instead), and the Metal path orders buffer arguments alphabetically while the torch adapter passes them positionally (parameters renamed to keep the orders equal; otherwise softmax silently wrote into its input) |
 | `numba_metal` | ✅ 3 kernels | [eviking/numba-metal](https://github.com/eviking/numba-metal) @ 35d20ac. Two in-process patches: its startup check requires the offline `metal` compiler, which it doesn't use (runtime compile works); and its buffer allocator over-releases with pyobjc 13.1, which crashed the process. Each launch gets its own command buffer, hence ~36 µs/call |
-| `mojo` | ❌ unavailable | Mojo 1.2.0 / modular 26.7.0 sees the M4 GPU but can't build kernels here: `Metal Compiler failed to compile metallib` / `xcrun: error: unable to find utility "metal"`. Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain` |
+| `mojo` | ✅ 4 kernels | Mojo 1.2.0 / modular 26.7.0, own venv (`.venv-mojo`). Kernels in [`arena/backends/mojo_src/arena_mojo.mojo`](arena/backends/mojo_src/arena_mojo.mojo), built into a Python extension by `mojo.importer`; a `Runner` owns the `DeviceContext` and buffers, outputs preallocated (like TileLang / numba-metal). Needs full Xcode + `xcodebuild -downloadComponent MetalToolchain`; before that every GPU build failed with `xcrun: error: unable to find utility "metal"` |
 
 ## Kernels
 

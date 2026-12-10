@@ -5,10 +5,10 @@
 Benchmark the ways to write GPU kernels on a Mac, kernel by kernel, for the ops that dominate small-model **inference and training**, scored against this chip's measured roofline.
 
 - [x] 12 kernels: 7 inference (rmsnorm, softmax, SwiGLU, gemv, gemm, MLX-format q4 gemv, GQA decode attention) and 5 training (softmax backward, RMSNorm backward, fused cross-entropy forward+backward, AdamW step, linear backward)
-- [x] Backends: MLX ops, PyTorch eager (MPS), `torch.compile` (MPS), tinygrad, Triton (Metal port), our own Metal kernels; TileLang / Mojo / numba-metal attempted (see README for status)
+- [x] Backends: MLX ops, PyTorch eager (MPS), `torch.compile` (MPS), tinygrad, Triton (Metal port), our own Metal kernels, TileLang, numba-metal, and Mojo (working since Xcode + the Metal toolchain were installed)
 - [x] Correctness gate, roofline from measured ceilings, dispatch-inclusive timing, results JSON + markdown + chart
 - [ ] **Results from other Macs** via community PRs (see below).
-- [ ] More Triton ports side by side (triton-msl on Python 3.14), and TileLang / Mojo once their Metal paths work from Python on this setup.
+- [ ] More Triton ports side by side (triton-msl on Python 3.14), and more kernels for TileLang, numba-metal and Mojo (bf16/fp16 inference kernels, Mojo `rmsnorm`).
 
 ## Phase 2: Own kernels
 

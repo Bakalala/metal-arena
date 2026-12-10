@@ -379,7 +379,7 @@ def heatmap(data, out_png):
     idx = _index(res)
     cmap = LinearSegmentedColormap.from_list("blues", ["#eaf2fc", "#9cc3f0", "#257de0", "#0b3d7a"])
     short = {"mlx_ops": "MLX\nops", "mlx_metal": "Ours\n(Metal)", "torch_mps": "PyTorch\neager", "torch_compile": "torch\n.compile",
-             "tinygrad": "tinygrad", "triton_msl": "Triton\n(Metal port)", "tilelang": "TileLang", "numba_metal": "numba-\nmetal"}
+             "tinygrad": "tinygrad", "triton_msl": "Triton\n(Metal port)", "tilelang": "TileLang", "mojo": "Mojo", "numba_metal": "numba-\nmetal"}
     panels = []
     for cat in ("inference", "training"):
         rows = [(k, c) for k in KERNEL_ORDER if REGISTRY[k].category == cat

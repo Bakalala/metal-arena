@@ -1,18 +1,18 @@
-141 results ok in all 3 runs
-spread of median time (max/min - 1): median 2.1%, 90th pct 8.4%, max 35.8%
-  within 2%: 70/141
-  within 5%: 104/141
-  within 10%: 128/141
+147 results ok in all 3 runs
+spread of median time (max/min - 1): median 1.2%, 90th pct 6.8%, max 35.6%
+  within 2%: 97/147
+  within 5%: 122/147
+  within 10%: 138/147
 largest spreads:
-  attention_decode       S8192      torch_mps       35.8%  0.334, 0.248, 0.246 ms
-  rmsnorm                decode     torch_mps       24.0%  0.004, 0.004, 0.005 ms
-  cross_entropy          V128k      torch_mps       20.7%  24.099, 29.085, 25.277 ms
-  adamw_step             16M        mlx_metal       19.2%  4.255, 4.671, 5.071 ms
-  cross_entropy          V32k       mlx_metal       18.1%  1.716, 1.453, 1.454 ms
-  softmax_bwd            train      torch_compile   17.8%  2.123, 2.378, 2.019 ms
-  silu_mul               prefill    mlx_ops         16.6%  1.008, 1.013, 1.176 ms
-  gemv                   up         tinygrad        16.0%  0.379, 0.379, 0.439 ms
-  linear_cross_entropy   T8k_V32k   mlx_ops         15.6%  1331.003, 1322.858, 1529.237 ms
-  adamw_step             16M        mlx_ops         14.3%  4.825, 5.515, 4.852 ms
-  q4_gemv                lm_head    mlx_ops         12.5%  1.453, 1.438, 1.618 ms
-  attention_decode       S8192      mlx_ops         10.7%  0.186, 0.168, 0.169 ms
+  adamw_step             16M        mlx_metal       35.6%  5.697, 4.249, 4.203 ms
+  softmax_bwd            train      mlx_ops         24.8%  5.940, 4.769, 4.760 ms
+  softmax                prefill    tilelang        22.6%  1.399, 1.697, 1.384 ms
+  softmax                decode     mlx_ops         14.1%  0.011, 0.011, 0.010 ms
+  rmsnorm                decode     tinygrad        12.9%  0.084, 0.078, 0.074 ms
+  silu_mul               decode     mlx_ops         11.8%  0.003, 0.002, 0.003 ms
+  adamw_step             16M        mlx_ops         11.7%  5.236, 4.687, 4.924 ms
+  softmax                prefill    triton_msl      10.7%  1.376, 1.509, 1.363 ms
+  softmax_bwd            train      torch_mps       10.1%  3.734, 3.400, 3.392 ms
+  softmax_bwd            train      torch_compile    9.8%  2.192, 2.005, 1.996 ms
+  attention_decode       S8192      torch_mps        9.5%  0.268, 0.245, 0.245 ms
+  cross_entropy          V32k       mlx_metal        9.4%  1.561, 1.441, 1.427 ms
