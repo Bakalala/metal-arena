@@ -6160,65 +6160,6 @@
   {
    "kernel": "linear_cross_entropy",
    "config": "V32k",
-   "backend": "mlx_metal",
-   "category": "training",
-   "compute_dtype": "fp32",
-   "note": "fused: chunks of FLCE_CHUNK tokens; MLX matmuls + our CE kernel per chunk; only a [chunk, V] slab of logits is ever live",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "loss": {
-      "max_abs_err": 0.0,
-      "rtol": 0.0001,
-      "atol": 1e-05,
-      "passed": true
-     },
-     "dh": {
-      "max_abs_err": 1.0913936421275139e-11,
-      "rtol": 0.001,
-      "atol": 5.802520172437653e-09,
-      "passed": true
-     },
-     "dW": {
-      "max_abs_err": 7.2177499532699585e-09,
-      "rtol": 0.001,
-      "atol": 3.330358769744635e-07,
-      "passed": true
-     }
-    },
-    "max_abs_err": 7.2177499532699585e-09
-   },
-   "memory": {
-    "peak_extra_bytes": 628887552,
-    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
-   },
-   "timing": {
-    "median_s": 0.28774033300578594,
-    "min_s": 0.28497766598593444,
-    "max_s": 0.2900920839747414,
-    "latency_s": 0.2876669999677688,
-    "marginal_s": null,
-    "scaling_suspect": false,
-    "inner": 1,
-    "reps": 10,
-    "input_copies": 1,
-    "swapped_out_bytes": 0,
-    "swap_suspect": false
-   },
-   "metrics": {
-    "flops": 805699584000.0,
-    "bytes": 557850628.0,
-    "gbps": 1.9387293472993326,
-    "gflops": 2800.092623733075,
-    "ideal_s": 0.243889116906664,
-    "bound": "compute",
-    "pct_of_roofline": 84.76014271581448
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "linear_cross_entropy",
-   "config": "V32k",
    "backend": "torch_mps",
    "category": "training",
    "compute_dtype": "fp32",
@@ -6521,65 +6462,6 @@
   {
    "kernel": "linear_cross_entropy",
    "config": "T8k_V32k",
-   "backend": "mlx_metal",
-   "category": "training",
-   "compute_dtype": "fp32",
-   "note": "fused: chunks of FLCE_CHUNK tokens; MLX matmuls + our CE kernel per chunk; only a [chunk, V] slab of logits is ever live",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "loss": {
-      "max_abs_err": 0.0,
-      "rtol": 0.0001,
-      "atol": 1e-05,
-      "passed": true
-     },
-     "dh": {
-      "max_abs_err": 2.7284841053187847e-12,
-      "rtol": 0.001,
-      "atol": 1.4558428119926249e-09,
-      "passed": true
-     },
-     "dW": {
-      "max_abs_err": 4.831235855817795e-09,
-      "rtol": 0.001,
-      "atol": 1.0008140234276653e-07,
-      "passed": true
-     }
-    },
-    "max_abs_err": 4.831235855817795e-09
-   },
-   "memory": {
-    "peak_extra_bytes": 947681280,
-    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
-   },
-   "timing": {
-    "median_s": 1.2703462920617312,
-    "min_s": 1.2259605410508811,
-    "max_s": 1.3048105830093846,
-    "latency_s": 1.241314208949916,
-    "marginal_s": null,
-    "scaling_suspect": false,
-    "inner": 1,
-    "reps": 10,
-    "input_copies": 1,
-    "swapped_out_bytes": 0,
-    "swap_suspect": false
-   },
-   "metrics": {
-    "flops": 3222798336000.0,
-    "bytes": 658538500.0,
-    "gbps": 0.5183929013019066,
-    "gflops": 2536.944733998083,
-    "ideal_s": 0.975556467626656,
-    "bound": "compute",
-    "pct_of_roofline": 76.79453025704977
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "linear_cross_entropy",
-   "config": "T8k_V32k",
    "backend": "torch_mps",
    "category": "training",
    "compute_dtype": "fp32",
@@ -6876,65 +6758,6 @@
     "ideal_s": 0.9775075805619093,
     "bound": "compute",
     "pct_of_roofline": 69.81956999475312
-   },
-   "status": "ok"
-  },
-  {
-   "kernel": "linear_cross_entropy",
-   "config": "V128k",
-   "backend": "mlx_metal",
-   "category": "training",
-   "compute_dtype": "fp32",
-   "note": "fused: chunks of FLCE_CHUNK tokens; MLX matmuls + our CE kernel per chunk; only a [chunk, V] slab of logits is ever live",
-   "correctness": {
-    "passed": true,
-    "outputs": {
-     "loss": {
-      "max_abs_err": 9.5367431640625e-07,
-      "rtol": 0.0001,
-      "atol": 1e-05,
-      "passed": true
-     },
-     "dh": {
-      "max_abs_err": 1.0913936421275139e-11,
-      "rtol": 0.001,
-      "atol": 5.816271368530579e-09,
-      "passed": true
-     },
-     "dW": {
-      "max_abs_err": 9.313225746154785e-09,
-      "rtol": 0.001,
-      "atol": 2.7822419069707393e-07,
-      "passed": true
-     }
-    },
-    "max_abs_err": 9.5367431640625e-07
-   },
-   "memory": {
-    "peak_extra_bytes": 2505840640,
-    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
-   },
-   "timing": {
-    "median_s": 1.314238417078741,
-    "min_s": 1.3040482919896021,
-    "max_s": 1.3195077499840409,
-    "latency_s": 1.309253333020024,
-    "marginal_s": null,
-    "scaling_suspect": false,
-    "inner": 1,
-    "reps": 10,
-    "input_copies": 1,
-    "swapped_out_bytes": 418119680,
-    "swap_suspect": true
-   },
-   "metrics": {
-    "flops": 3229243932672.0,
-    "bytes": 2134908932.0,
-    "gbps": 1.6244456898052233,
-    "gflops": 2457.12185149015,
-    "ideal_s": 0.9775075805619093,
-    "bound": "compute",
-    "pct_of_roofline": 74.37825343248532
    },
    "status": "ok"
   },
@@ -7584,6 +7407,183 @@
    "category": "training",
    "compute_dtype": "fp32",
    "status": "unsupported"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V32k",
+   "backend": "mlx_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "fused, chunks of 256 tokens: MLX matmuls for logits and dh, our CE kernel writes dlogits over the logits slab, our simdgroup-matrix kernel adds into dW in place",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 1.0913936421275139e-11,
+      "rtol": 0.001,
+      "atol": 5.802520172437653e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 2.3283064365386963e-10,
+      "rtol": 0.001,
+      "atol": 3.330358769744635e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 2.3283064365386963e-10
+   },
+   "memory": {
+    "peak_extra_bytes": 346561552,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 0.3019201250281185,
+    "min_s": 0.2963565409881994,
+    "max_s": 0.32084579195361584,
+    "latency_s": 0.29921283305156976,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 805699584000.0,
+    "bytes": 557850628.0,
+    "gbps": 1.8476761956429575,
+    "gflops": 2668.5852224159066,
+    "ideal_s": 0.2513165028823483,
+    "bound": "compute",
+    "pct_of_roofline": 83.23940077162548
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "T8k_V32k",
+   "backend": "mlx_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "fused, chunks of 256 tokens: MLX matmuls for logits and dh, our CE kernel writes dlogits over the logits slab, our simdgroup-matrix kernel adds into dW in place",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 0.0,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 2.7284841053187847e-12,
+      "rtol": 0.001,
+      "atol": 1.4558428119926249e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 1.1641532182693481e-10,
+      "rtol": 0.001,
+      "atol": 1.0008140234276653e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 1.1641532182693481e-10
+   },
+   "memory": {
+    "peak_extra_bytes": 396914704,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 1.2370041250251234,
+    "min_s": 1.2201462079538032,
+    "max_s": 1.3071426670067012,
+    "latency_s": 1.2240054999710992,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 12304384,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 3222798336000.0,
+    "bytes": 658538500.0,
+    "gbps": 0.532365645900029,
+    "gflops": 2605.3254559151496,
+    "ideal_s": 1.0052660115293932,
+    "bound": "compute",
+    "pct_of_roofline": 81.26618102498053
+   },
+   "status": "ok"
+  },
+  {
+   "kernel": "linear_cross_entropy",
+   "config": "V128k",
+   "backend": "mlx_metal",
+   "category": "training",
+   "compute_dtype": "fp32",
+   "note": "fused, chunks of 256 tokens: MLX matmuls for logits and dh, our CE kernel writes dlogits over the logits slab, our simdgroup-matrix kernel adds into dW in place",
+   "correctness": {
+    "passed": true,
+    "outputs": {
+     "loss": {
+      "max_abs_err": 9.5367431640625e-07,
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "passed": true
+     },
+     "dh": {
+      "max_abs_err": 1.0913936421275139e-11,
+      "rtol": 0.001,
+      "atol": 5.816271368530579e-09,
+      "passed": true
+     },
+     "dW": {
+      "max_abs_err": 2.3283064365386963e-10,
+      "rtol": 0.001,
+      "atol": 2.7822419069707393e-07,
+      "passed": true
+     }
+    },
+    "max_abs_err": 9.5367431640625e-07
+   },
+   "memory": {
+    "peak_extra_bytes": 1332222992,
+    "method": "mlx peak active memory above inputs (outputs included), worst of 3 calls"
+   },
+   "timing": {
+    "median_s": 1.3934456669958308,
+    "min_s": 1.3793826249893755,
+    "max_s": 1.5375766250072047,
+    "latency_s": 1.4110595830716193,
+    "marginal_s": null,
+    "scaling_suspect": false,
+    "inner": 1,
+    "reps": 10,
+    "input_copies": 1,
+    "swapped_out_bytes": 0,
+    "swap_suspect": false
+   },
+   "metrics": {
+    "flops": 3229243932672.0,
+    "bytes": 2134908932.0,
+    "gbps": 1.5321077689399336,
+    "gflops": 2317.4523479153795,
+    "ideal_s": 1.007276543552452,
+    "bound": "compute",
+    "pct_of_roofline": 72.28674697622534
+   },
+   "status": "ok"
   }
  ],
  "side_venv_runs": [
@@ -7591,6 +7591,14 @@
    "backend": "mojo",
    "venv": ".venv-mojo",
    "timestamp": "2026-12-09T22:17:22"
+  }
+ ],
+ "spliced_runs": [
+  {
+   "backend": "mlx_metal",
+   "kernel": "linear_cross_entropy",
+   "timestamp": "2026-12-09T23:10:50",
+   "why": "Phase 2b: in-place dW/dlogits version replaced the chunked one; previous rows are in git history (commit cd1e30c)"
   }
  ]
 }

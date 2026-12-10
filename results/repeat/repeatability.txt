@@ -1,7 +1,7 @@
 147 results ok in all 3 runs
 spread of median time (max/min - 1): median 1.2%, 90th pct 6.8%, max 35.6%
   within 2%: 97/147
-  within 5%: 122/147
+  within 5%: 123/147
   within 10%: 138/147
 largest spreads:
   adamw_step             16M        mlx_metal       35.6%  5.697, 4.249, 4.203 ms

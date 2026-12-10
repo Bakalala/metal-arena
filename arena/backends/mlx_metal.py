@@ -230,6 +230,86 @@ ADAMW = """
 _cache = {}
 
 
+# In-place variants for linear_cross_entropy. mx.fast.metal_kernel has no
+# in-place outputs and MLX never reuses dW's buffer for addmm (we measured an
+# extra 250-500 MiB per update), so these kernels write into an *input* buffer
+# and return a 1-element dummy output. This sidesteps MLX's functional
+# semantics: the caller must eval() before anything else reads the buffer.
+
+# CE whose gradient overwrites the logits buffer. The target logit is read
+# before the first threadgroup barrier (inside tg_max), so no thread of this
+# row can have overwritten it yet.
+CROSS_ENTROPY_INPLACE = ROW_PROLOGUE + """
+    constexpr int V4 = V / 4;
+    device float4* gr = (device float4*)(logits) + row * V4;
+    int tgt = targets[row];
+    float xt = logits[row * V + tgt];
+    float m = -INFINITY, s = 0.0f;
+    for (uint i = tid; i < V4; i += TPB) {
+        float4 v = gr[i];
+        float vm = hmax(v);
+        if (vm > m) { s *= metal::exp(m - vm); m = vm; }
+        s += hsum(metal::exp(v - m));
+    }
+    float M = tg_max(m, scratch, lane, sg);
+    float S = tg_sum(s * metal::exp(m - M), scratch, lane, sg);
+    if (tid == 0) loss_rows[row] = M + metal::log(S) - xt;
+    float a = 1.0f / (S * T);
+    float invT = 1.0f / T;
+    for (uint i = tid; i < V4; i += TPB) {
+        float4 p = metal::exp(gr[i] - M) * a;
+        int off = tgt - int(4 * i);
+        if (off >= 0 && off < 4) p[off] -= invT;
+        gr[i] = p;
+    }
+"""
+
+# dst[off4 + i] += src[i] (float4 elements), in place in dst.
+ADD_INPLACE = """
+    uint i = thread_position_in_grid.x;
+    if (i < n4[0]) {
+        device float4* d = (device float4*)(dst) + off4[0];
+        d[i] += ((const device float4*)(src))[i];
+    }
+    if (i == 0) done[0] = 1.0f;
+"""
+
+
+# dW[V, D] += g[c, V]^T @ h[c, D], in place in dW, with 8x8 simdgroup matrices.
+# Threadgroup = 4 simdgroups (2x2) covering a 64x64 tile of dW; each simdgroup
+# owns a 32x32 sub-tile (4x4 accumulator fragments) and walks K = c in steps of
+# 8, loading fragments straight from device memory (A^T via a transposed
+# simdgroup_load of g). The UNROLL pragmas matter: without them the fragment
+# arrays were not kept in registers and the kernel ran at 0.7 TFLOP/s instead
+# of 2.8 (MLX's addmm: 2.9). Staging tiles in threadgroup memory was slower
+# (2.5-2.6). Needs V % 64 == 0, D % 64 == 0, c % 8 == 0 (else the caller falls back).
+GEMM_TN_ACC = """
+    uint sg = simdgroup_index_in_threadgroup;
+    uint v0 = threadgroup_position_in_grid.y * 64 + (sg / 2) * 32;
+    uint d0 = threadgroup_position_in_grid.x * 64 + (sg % 2) * 32;
+    device float* C = (device float*)(dW);
+    simdgroup_float8x8 acc[4][4];
+    UNROLL for (uint i = 0; i < 4; i++)
+        UNROLL for (uint j = 0; j < 4; j++)
+            simdgroup_load(acc[i][j], C + (v0 + 8 * i) * D + d0 + 8 * j, D);
+    for (uint k = 0; k < c; k += 8) {
+        simdgroup_float8x8 a[4], b[4];
+        UNROLL for (uint i = 0; i < 4; i++)
+            simdgroup_load(a[i], g + k * V + v0 + 8 * i, V, ulong2(0, 0), true);
+        UNROLL for (uint j = 0; j < 4; j++)
+            simdgroup_load(b[j], h + k * D + d0 + 8 * j, D);
+        UNROLL for (uint i = 0; i < 4; i++)
+            UNROLL for (uint j = 0; j < 4; j++)
+                simdgroup_multiply_accumulate(acc[i][j], a[i], b[j], acc[i][j]);
+    }
+    UNROLL for (uint i = 0; i < 4; i++)
+        UNROLL for (uint j = 0; j < 4; j++)
+            simdgroup_store(acc[i][j], C + (v0 + 8 * i) * D + d0 + 8 * j, D);
+    if (threadgroup_position_in_grid.x == 0 && threadgroup_position_in_grid.y == 0
+        && thread_position_in_threadgroup.x == 0) done[0] = 1.0f;
+"""
+
+
 def _kernel(name, inputs, outputs, source):
     import mlx.core as mx
 
@@ -248,10 +328,17 @@ class MLXMetal(MLXMixin, Backend):
     kernels = ("rmsnorm", "softmax", "silu_mul", "softmax_bwd", "rmsnorm_bwd", "cross_entropy", "adamw_step",
                "linear_cross_entropy")
     notes = {
-        "linear_cross_entropy": "fused: chunks of FLCE_CHUNK tokens; MLX matmuls + our CE kernel per chunk; "
-                                "only a [chunk, V] slab of logits is ever live",
+        "linear_cross_entropy": "fused, chunks of 256 tokens: MLX matmuls for logits and dh, our CE kernel "
+                                "writes dlogits over the logits slab, our simdgroup-matrix kernel adds into dW in place",
     }
-    FLCE_CHUNK = 256  # swept 256/512/1024/2048: 256 was fastest and smallest (V32k and T8k)
+    # linear_cross_entropy variants (compared in the README):
+    #   "chunked": dlogits as a new array per chunk, dW via addmm (fastest; MLX keeps
+    #              a second [V, D] buffer alive per update)
+    #   "inplace": dlogits over the logits slab, dW/dh += via MLX matmul + in-place add
+    #   "inplace_gemm": same, but dW += g^T h by our simdgroup-matrix kernel (no temp)
+    FLCE_MODE = "inplace_gemm"
+    FLCE_CHUNK = 256
+    FLCE_VBLOCK = 4096
 
     def available(self):
         return mlx_available()
@@ -324,20 +411,23 @@ class MLXMetal(MLXMixin, Backend):
                                output_shapes=[(N,)] * 3, output_dtypes=[mx.float32] * 3)
                 return {"p": p, "m": m, "v": v}
         elif k == "linear_cross_entropy":
-            fn = self._linear_cross_entropy(cfg, a, self.FLCE_CHUNK)
+            if self.FLCE_MODE == "chunked":
+                fn = self._linear_cross_entropy_chunked(cfg, a, self.FLCE_CHUNK)
+            else:
+                fn = self._linear_cross_entropy(cfg, a, self.FLCE_CHUNK, self.FLCE_VBLOCK,
+                                                gemm_kernel=self.FLCE_MODE == "inplace_gemm")
         else:
             raise NotImplementedError(k)
         return self.wrap(fn)
 
     @staticmethod
-    def _linear_cross_entropy(cfg, a, chunk):
-        """Fused linear + cross-entropy, forward and backward.
+    def _linear_cross_entropy_chunked(cfg, a, chunk):
+        """Fused linear + cross-entropy, chunked over tokens (functional MLX).
 
-        For each chunk of tokens: logits = h_c @ W^T (MLX matmul), then our CE
-        kernel turns them into per-row losses and dlogits = (softmax - onehot)/T,
-        then dh_c = dlogits @ W and dW += dlogits^T @ h_c. Evaluating per chunk
-        bounds memory to one [chunk, V] slab of logits plus its gradient,
-        instead of the full [T, V] tensor (and its gradient) of the naive version.
+        Per chunk: logits = h_c @ W^T, our CE kernel -> loss rows and dlogits,
+        dh_c = dlogits @ W, dW = addmm(dW, dlogits^T, h_c). Only a [chunk, V]
+        slab of logits (and its gradient) is live, but MLX allocates a new
+        [V, D] buffer for every addmm, so dW is briefly doubled.
         """
         import mlx.core as mx
 
@@ -357,15 +447,83 @@ class MLXMetal(MLXMixin, Backend):
                                grid=(c * TPB, 1, 1), threadgroup=(TPB, 1, 1),
                                output_shapes=[(c,), (c, V)], output_dtypes=[mx.float32, mx.float32])
                 dh_c = g @ W
-                # first chunk: plain matmul (accumulating into mx.zeros would keep a
-                # second [V, D] buffer alive); later chunks: addmm, whose input
-                # buffer MLX donates to the output, so dW is updated in place
                 dW = g.T @ h_c if dW is None else mx.addmm(dW, g.T, h_c)
                 mx.eval(dW, dh_c, rows)  # free this chunk's [chunk, V] slabs before the next
                 dh_parts.append(dh_c)
                 loss_parts.append(rows)
             loss = mx.concatenate(loss_parts).mean()
             return {"loss": loss, "dh": mx.concatenate(dh_parts, axis=0), "dW": dW}
+
+        return fn
+
+    @staticmethod
+    def _linear_cross_entropy(cfg, a, chunk, vblock=4096, gemm_kernel=True):
+        """Fused linear + cross-entropy, forward and backward, with in-place updates.
+
+        For each chunk of tokens:
+          logits = h_c @ W^T                     (MLX matmul, one [chunk, V] slab)
+          our CE kernel: loss rows, and dlogits written over the logits slab
+          dh[chunk rows] += dlogits @ W           (MLX matmul + in-place add)
+          dW += dlogits^T @ h_c                  (our simdgroup-matrix kernel, in place; or, for
+                                                  shapes it doesn't cover, MLX matmul per vocab
+                                                  block into a [vblock, D] temp + in-place add)
+        So the only large buffers are the outputs (dW, dh), one logits slab and
+        one [vblock, D] temp. MLX doesn't know these buffers change, so the
+        code orders the steps itself with evals (two per chunk).
+        """
+        import mlx.core as mx
+
+        T, D, V = cfg["T"], cfg["D"], cfg["V"]
+        assert V % 4 == 0 and D % 4 == 0
+        ce = _kernel("cross_entropy_inplace", ["logits", "targets"], ["loss_rows"], CROSS_ENTROPY_INPLACE)
+        add = mx.fast.metal_kernel(name="arena_add_inplace", input_names=["dst", "src", "off4", "n4"],
+                                   output_names=["done"], source=ADD_INPLACE)
+        gemm = mx.fast.metal_kernel(name="arena_gemm_tn_acc", input_names=["dW", "g", "h"], output_names=["done"],
+                                    source=GEMM_TN_ACC, header="#include <metal_simdgroup_matrix>\nusing namespace metal;\n"
+                                    "#define UNROLL _Pragma(\"clang loop unroll(full)\")\n")
+        fast_gemm = gemm_kernel and V % 64 == 0 and D % 64 == 0
+        h, W, tg = a["h"], a["W"], a["targets"]
+
+        def add_into(dst, src, off):
+            n4 = src.size // 4
+            (done,) = add(inputs=[dst, src, mx.array([off // 4], mx.uint32), mx.array([n4], mx.uint32)],
+                          grid=(n4, 1, 1), threadgroup=(256, 1, 1),
+                          output_shapes=[(1,)], output_dtypes=[mx.float32])
+            return done
+
+        def fn():
+            dW = mx.zeros((V, D), dtype=mx.float32)
+            dh = mx.zeros((T, D), dtype=mx.float32)
+            mx.eval(dW, dh)
+            loss_parts = []
+            for s0 in range(0, T, chunk):
+                h_c = h[s0:s0 + chunk]
+                c = h_c.shape[0]
+                g = h_c @ W.T  # logits now, dlogits after the CE kernel
+                (rows,) = ce(inputs=[g, tg[s0:s0 + chunk]], template=[("V", V), ("T", T)],
+                             grid=(c * TPB, 1, 1), threadgroup=(TPB, 1, 1),
+                             output_shapes=[(c,)], output_dtypes=[mx.float32])
+                # The gradient now sits in g's buffer, but MLX doesn't know: it
+                # runs kernels of one command buffer concurrently and only puts a
+                # barrier before a kernel that reads a declared output. mx.depends
+                # orders the graph but adds no barrier (we measured the dh matmul
+                # reading the logits), so sync here. The eval at the end of each
+                # chunk likewise orders this chunk's dW / dh writes before the next.
+                mx.eval(rows)
+                loss_parts.append(rows)
+                gd = g
+                d1 = add_into(dh, gd @ W, s0 * D)
+                if fast_gemm and c % 8 == 0:
+                    (d2,) = gemm(inputs=[dW, gd, h_c], template=[("V", V), ("D", D), ("c", c)],
+                                 grid=(D // 64 * 128, V // 64, 1), threadgroup=(128, 1, 1),
+                                 output_shapes=[(1,)], output_dtypes=[mx.float32])
+                    mx.eval(d1, d2, rows)
+                else:  # shapes the simdgroup kernel doesn't cover: MLX matmul per vocab block + in-place add
+                    mx.eval(d1, rows)
+                    for v0 in range(0, V, vblock):
+                        mx.eval(add_into(dW, gd[:, v0:v0 + vblock].T @ h_c, v0 * D))
+            loss = mx.concatenate(loss_parts).mean()
+            return {"loss": loss, "dh": dh, "dW": dW}
 
         return fn
 

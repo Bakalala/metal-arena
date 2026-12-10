@@ -16,7 +16,8 @@ Beat the field where the arena shows the biggest gaps, starting with **training 
 
 1. **Fused linear + cross-entropy.**
    - [x] *2a, first version in the arena* (`linear_cross_entropy`): chunk over T, MLX matmuls + our CE kernel per chunk; peak memory measured against the naive versions. At T=8192, V=32k it needs 908 MiB vs 2.3–3.0 GiB naive, but the Liger-style Triton version needs 442 MiB.
-   - [ ] **2b: a single Metal kernel that never writes the logits.** Logit tiles computed with simdgroup matrix ops, online logsumexp per row, gradient tiles consumed in place. Goal: close the memory gap to the Triton version at the same or better speed.
+   - [x] *2b, in place*: the CE kernel writes dlogits over the logits slab, and a simdgroup-matrix kernel adds `g^T h` straight into `dW`. That gives 379 MiB at T=8192 (floor: 314 MiB of outputs), below Triton's 442 MiB, in the same 1.21 s as 2a; Triton takes 1.09 s.
+   - [ ] Close the remaining 10–12% time gap to the Triton port, which sits in the matmuls (MLX vs MPS). A single kernel that never writes the logits slab would save only ~31 MiB more.
 2. **bf16 variants of the training kernels.** Halves `dW` and the activations, which matters most on a 16 GB machine.
 3. **Fused RMSNorm forward/backward** (backward already fused here; next: save `rstd` from the forward, and fuse with the residual add).
 4. **Fused AdamW** across all parameters in one launch (multi-tensor apply), optionally with fp32 master weights + bf16 params.

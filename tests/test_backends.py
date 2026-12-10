@@ -60,3 +60,29 @@ def test_fused_linear_cross_entropy_loss_exact(name):
         backend.sync()
         errs.append(abs(float(backend.to_numpy(out)["loss"]) - ref))
     assert max(errs) < 2e-5, errs
+
+
+def test_mlx_metal_flce_all_modes():
+    """All three linear_cross_entropy modes, at a shape (V, D multiples of 64,
+    two chunks) where "inplace_gemm" really uses the simdgroup-matrix kernel."""
+    import numpy as np
+
+    from arena.harness import check
+
+    backend = next(b for b in BACKENDS if b.name == "mlx_metal")
+    ok, reason = backend.available()
+    if not ok:
+        pytest.skip(reason)
+    spec = REGISTRY["linear_cross_entropy"]
+    cfg = dict(T=512, D=128, V=1024)
+    inputs = spec.make_inputs(cfg, 0)
+    ref = spec.reference(inputs, cfg)
+    for mode in ("chunked", "inplace", "inplace_gemm"):
+        type(backend).FLCE_MODE = mode
+        try:
+            out = backend.prepare(spec, cfg, inputs)()
+            backend.sync()
+            res = check(spec, backend.to_numpy(out), ref)
+        finally:
+            type(backend).FLCE_MODE = "inplace_gemm"
+        assert res["passed"], (mode, res)
