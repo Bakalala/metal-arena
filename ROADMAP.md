@@ -7,34 +7,41 @@ Benchmark the ways to write GPU kernels on a Mac, kernel by kernel, for the ops 
 - [x] 12 kernels: 7 inference (rmsnorm, softmax, SwiGLU, gemv, gemm, MLX-format q4 gemv, GQA decode attention) and 5 training (softmax backward, RMSNorm backward, fused cross-entropy forward+backward, AdamW step, linear backward)
 - [x] Backends: MLX ops, PyTorch eager (MPS), `torch.compile` (MPS), tinygrad, Triton (Metal port), our own Metal kernels; TileLang / Mojo / numba-metal attempted (see README for status)
 - [x] Correctness gate, roofline from measured ceilings, dispatch-inclusive timing, results JSON + markdown + chart
-- [ ] **Results from other Macs.** M1, M2, M3, M5, Pro/Max/Ultra: run `scripts/run_all.sh` and open a PR adding your `results/<chip>-<date>.json` (and `.md`/`.png`). Different bandwidth/compute ratios change which kernels are memory-bound, so every chip adds information.
+- [ ] **Results from other Macs** via community PRs (see below).
 - [ ] More Triton ports side by side (triton-msl on Python 3.14), and TileLang / Mojo once their Metal paths work from Python on this setup.
 
 ## Phase 2: Own kernels
 
-Beat the field where the arena shows the biggest gaps, starting with **training kernels**: a "Liger-Kernel for Apple Silicon".
+Beat the field where the arena shows the biggest gaps, starting with **training kernels**: a "Liger-Kernel for Apple Silicon". In priority order:
 
-1. **Fused linear + cross-entropy.** Never materialize the `[T, V]` logits (512 × 128k × 4 B = 263 MB per micro-batch). *First version in the arena* (`linear_cross_entropy`): chunk over T, our CE kernel per chunk, peak memory measured against the naive versions. Next: a single Metal kernel that computes logits tiles with simdgroup matrix ops and never writes them to memory, plus bf16 inputs; and in-place `dW` accumulation in MLX (its functional `addmm` keeps a second `[V, D]` buffer alive).
-2. **Fused RMSNorm forward/backward** (backward already fused here; next: save `rstd` from the forward, and fuse with the residual add).
-3. **Fused AdamW** across all parameters in one launch (multi-tensor apply), optionally with fp32 master weights + bf16 params.
-4. **Attention backward** (FlashAttention-2 style, simdgroup matrix ops).
-5. Then the inference "hard kernels": **q4 gemv** and **decode attention** (split-K over the KV cache), where MLX is already strong and the bar is high.
+1. **Fused linear + cross-entropy.**
+   - [x] *2a, first version in the arena* (`linear_cross_entropy`): chunk over T, MLX matmuls + our CE kernel per chunk; peak memory measured against the naive versions. At T=8192, V=32k it needs 908 MiB vs 2.3–3.0 GiB naive, but the Liger-style Triton version needs 442 MiB.
+   - [ ] **2b: a single Metal kernel that never writes the logits.** Logit tiles computed with simdgroup matrix ops, online logsumexp per row, gradient tiles consumed in place. Goal: close the memory gap to the Triton version at the same or better speed.
+2. **bf16 variants of the training kernels.** Halves `dW` and the activations, which matters most on a 16 GB machine.
+3. **Fused RMSNorm forward/backward** (backward already fused here; next: save `rstd` from the forward, and fuse with the residual add).
+4. **Fused AdamW** across all parameters in one launch (multi-tensor apply), optionally with fp32 master weights + bf16 params.
+5. **Attention backward** (FlashAttention-2 style, simdgroup matrix ops).
+6. Then the inference "hard kernels": **q4 gemv** and **decode attention** (split-K over the KV cache), where MLX is already strong and the bar is high.
 
 ### Measurement improvements (ongoing)
 
 - [x] Peak device memory per call (MLX counter; per-op sampling for PyTorch).
-- [x] Repeatability: three full runs, spread of medians reported (`scripts/repeatability.py`).
-- [ ] bf16 / fp16 variants of the training kernels (all fp32 today).
-- [ ] Energy per call (`powermetrics`, needs sudo) and sustained-load thermals on fanless Macs.
+- [x] Repeatability: per-row median of three full runs, spread reported (`arena combine`, `scripts/repeatability.py`).
+- [x] Swap detection: rows timed while the machine swapped are flagged.
+- [ ] Energy per call (`powermetrics`; needs a one-line sudoers rule) and sustained-load thermals on fanless Macs.
 - [ ] Memory numbers for `torch.compile` and tinygrad (need allocator hooks below Python dispatch).
 
-## Phase 3: Small trainer / engine
+## Phase 3: "Fits in 16 GB" training demo
 
-Fine-tune or train a small model end to end on one Mac with these kernels, e.g. Qwen3-0.6B (LoRA and full) or a ~100M-parameter model from scratch. Compare step time, tokens/sec and peak memory against MLX (`mlx_lm.lora`) and PyTorch MPS on the same data and hyperparameters.
+The concrete single-Mac goal: **fine-tune a small model (e.g. Qwen3-0.6B) or train a ~100M-parameter model from scratch on a 16 GB Mac, at a batch size / sequence length where the naive MLX or PyTorch path runs out of memory or swaps and ours fits.** Report tokens/sec, peak memory and loss curves against the naive baseline at the largest batch × sequence length that fits for each, on the same data and hyperparameters (and against `mlx_lm.lora` for the fine-tune).
 
-## Phase 4: Multi-Mac
+## Stretch (contributions welcome): multi-Mac
 
-Data-parallel training across Macs over Thunderbolt (MLX distributed / JACCL; `mlx.launch`). Measure scaling efficiency from 1 → 2 → 4 machines and where the time goes (compute vs all-reduce), using the Phase 2 kernels.
+Data-parallel training across Macs over Thunderbolt (MLX distributed / JACCL; `mlx.launch`): scaling efficiency from 1 → 2 → 4 machines and where the time goes (compute vs all-reduce). This is not planned work: the project is developed on a single Mac. MLX distributed can run as several processes on one machine to test the communication code, but that gives no speedup. If you have several Macs and want to try it, a PR is welcome.
+
+### Results from other chips
+
+M1–M5 (and Pro/Max/Ultra) results come from community PRs: run `scripts/run_all.sh` three times, `python -m arena combine` the runs, and open a PR with `results/<chip>-<date>.json` (and `.md`/`.png`). Different bandwidth/compute ratios change which kernels are memory-bound, so every chip adds information.
 
 ## Possible later directions
 

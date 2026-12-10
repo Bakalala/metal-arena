@@ -223,10 +223,10 @@ M1, M2, M3, M5, Pro, Max or Ultra: run `scripts/run_all.sh --large` and open a P
 
 ## Roadmap
 
-1. **Arena** (this): kernel languages × inference + training kernels × roofline. More chips via PRs.
-2. **Own kernels**: "Liger-Kernel for Apple Silicon": fused linear+cross-entropy, fused RMSNorm fwd/bwd, fused AdamW, attention backward; then q4 gemv and decode attention.
-3. **Small trainer**: fine-tune/train a small model (e.g. Qwen3-0.6B or ~100M) end to end on one Mac with these kernels; compare step time and tokens/sec with MLX and PyTorch MPS.
-4. **Multi-Mac**: data-parallel training over Thunderbolt (MLX distributed / JACCL), scaling efficiency.
+1. **Arena** (this): kernel languages × inference + training kernels × roofline. Results from other chips (M1–M5, Pro/Max/Ultra) via PRs.
+2. **Own kernels**: "Liger-Kernel for Apple Silicon". Next: a single Metal kernel for fused linear + cross-entropy that never writes the logits, then bf16 training kernels, fused RMSNorm/AdamW, attention backward.
+3. **"Fits in 16 GB" demo**: fine-tune a small model (e.g. Qwen3-0.6B) or train a ~100M model on a 16 GB Mac where the naive MLX/PyTorch path runs out of memory or swaps and ours fits; tokens/sec, peak memory and loss curves vs the naive baseline.
+- *Stretch, contributions welcome:* multi-Mac data-parallel training (MLX distributed). Not planned work: this project runs on one Mac.
 
 Details: [ROADMAP.md](ROADMAP.md).
 

@@ -79,5 +79,5 @@ None of these compares kernel *languages* against each other, and none covers tr
 ## Where metal-arena fits
 1. **Phase 1, Arena:** kernel-level benchmark of the toolkits above for small-model inference **and training**, scored against measured hardware ceilings.
 2. **Phase 2, Own kernels:** close the biggest gaps the Arena finds, starting with training kernels ("Liger-Kernel for Apple Silicon").
-3. **Phase 3, Small trainer:** train or fine-tune a small model end to end on one Mac with these kernels.
-4. **Phase 4, Multi-Mac:** data-parallel training across Macs over Thunderbolt.
+3. **Phase 3, "fits in 16 GB":** fine-tune or train a small model on a 16 GB Mac where the naive MLX/PyTorch path runs out of memory or swaps and these kernels fit.
+- *Stretch, contributions welcome:* multi-Mac data-parallel training over Thunderbolt (not planned work; the project runs on one Mac).
