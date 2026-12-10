@@ -442,6 +442,8 @@ _DW_SRC = _PRO + """
 #   fwd: item * (BM + BN) * (bk + pad) + 8 * wn * BM
 #   dh:  item * ((BM + BN) * (bk + pad) + BM * (BN + pad)) + 4 * wm * wn
 #   dw:  item * ((BM + BN) * (bk + pad) + BN * (BM + pad)) + 4 * wm * wn
+# Measured (docs/training-plan.md): bwd="atomic" is 4-6% faster for a full fine-tune step at
+# 4-8k tokens (+0.3-0.5 GiB peak); the default stays "split" (deterministic, leaner).
 # Defaults are a structural first guess (64 x 64 tiles, 2 x 2 simdgroups of 32 x 32, like
 # MLX's steel GEMM and the 64 x 64 GEMM_TN kernel in backends/mlx_metal.py); not swept yet.
 _TILE = dict(wm=2, wn=2, tm=4, tn=4)

@@ -352,7 +352,19 @@ It works under `mx.compile`. Its bf16 gradients are at least as close to fp32 as
 **Knob sweep, head + loss alone at 4,096 tokens** (one run per setting, [`cce-knobs.jsonl`](../results/train/cce-knobs.jsonl); stock: 877 ms frozen / 1,184 ms trained):
 - **Trained head: `bwd=atomic` is the one big lever.** 2,190 ms vs 3,051 ms default (−28%). It accumulates the head gradient with fp32 atomics in one kernel, so it does 4 products instead of 5 and isn't bitwise reproducible. Peak extra memory is 0.61 GiB vs 0.05 GiB, but still far below stock's 2.32 GiB.
 - **Every other knob** (splits, slots, tile shapes, bk, tnd) lands within about 11% of the default, frozen or trained. The best frozen-head setting is 1,571 ms vs 1,775 ms default. Swapping the tile's wm/wn for larger tm/tn makes it 12–20% slower.
-- An interleaved 3-round A/B of `split` vs `atomic` in the whole training step (`ARENA_CCE_CONFIG=bwd=atomic`) is running; the default changes only if it wins there.
+
+**`split` vs `atomic` in the whole step** (interleaved, 3 rounds, medians; [`ab-cce-atomic.jsonl`](../results/train/ab-cce-atomic.jsonl); `ARENA_CCE_CONFIG=bwd=atomic`):
+
+| setup | split (default) | atomic | speed | peak |
+|---|---|---|---|---|
+| full 4,096 + grad ckpt | 371 tok/s · 5.23 GiB | 393 tok/s · 5.56 GiB | **+5.9%** | +0.33 GiB |
+| full 8,192 + grad ckpt | 287 tok/s · 5.17 GiB | 299 tok/s · 5.63 GiB | **+4.2%** | +0.46 GiB |
+| LoRA 8,192 + grad ckpt | 457 tok/s · 3.19 GiB | 458 tok/s · 3.19 GiB | same (frozen head: no dW) | same |
+
+- **Default stays `split`:** it's deterministic and leaner, and memory is what this loss is for.
+- **For a full fine-tune that fits either way, `bwd=atomic` is a free 4–6%.**
+- Losses agree to 3 decimals: 11.5035 vs 11.4921 at full 4k after 5 steps. Atomic float adds aren't bitwise reproducible.
+- Scattered swap of 0.2–0.5 GiB appeared in both arms. With 2.4 of 3 GB swap already in use, it's environmental; peak memory is the comparison.
 - **Full 16k** peaks at only 6.33 GiB but swapped 361 MiB, against our 256 MiB limit. By then the machine held 2.7 GB of swap from the night's runs, so this needs a re-test on a fresh boot.
 
 ## Is training memory-bound or compute-bound?
