@@ -73,10 +73,82 @@ At 4,096 tokens (LoRA), attention alone is 4,019 ms against 1,242 ms for the MLP
 
 ## Impact table
 
-| change | kernel | training step | peak memory | longest sequence |
+### 1. Our attention backward ([`arena/attention.py`](../arena/attention.py))
+
+**What it is.** The forward pass stays MLX's own `mx.fast.scaled_dot_product_attention`. The backward is two Metal kernels in the FlashAttention-2 style:
+- one computes dQ, and also derives the softmax statistics (logsumexp and rowsum(dO·O)) on the fly, the way a FlashAttention forward folds them into O;
+- the other computes dK and dV.
+
+Both use 8×8 simdgroup matrix multiplies, bf16 inputs and fp32 accumulators. Our bf16 gradients are at least as close to an fp32 reference as MLX's own backward (`tests/test_attention.py`).
+
+**Kernel alone** (16 query / 8 KV heads, d=128, causal, fwd+bwd, median of 3; [`attn-ours-v2-run*.jsonl`](../results/train/)):
+
+| T | MLX | ours | speed-up |
+|---|---|---|---|
+| 1,024 | 10.4 ms | 6.8 ms | 1.54× |
+| 2,048 | 31.6 ms | 24.7 ms | 1.28× |
+| 4,096 | 107.2 ms | 95.3 ms | 1.12× |
+| 8,192 | 392.3 ms | 381.0 ms | 1.03× (one run of three was slower than MLX) |
+
+The first version kept Q/dO and K/V rows in registers and was *slower* than MLX past 1,024 tokens (141.7 vs 107.6 ms at 4,096). A knob sweep showed those registers spilling. Re-reading the rows from memory instead cut 4,096 to 95 ms ([`attn-ours-knobs.jsonl`](../results/train/attn-ours-knobs.jsonl)).
+
+**Whole training step** (`--attn ours`; medians of runs, n in brackets; the MLX rows are the baseline above, run in an earlier session, and an interleaved same-session A/B is in progress):
+
+| setup | mode | T | MLX attention: tok/s, GiB (n) | our attention: tok/s, GiB (n) | speed | memory |
+|---|---|---|---|---|---|---|
+| stock step | full | 512 | 717, 5.30 (3) | 745, 5.26 (3) | +3.8% | -0.05 GiB |
+| stock step | full | 1024 | 702, 6.21 (3) | 746, 5.78 (3) | +6.3% | -0.43 GiB |
+| stock step | full | 2048 | 650, 8.28 (3) | 658, 7.90 (3) | +1.2% | -0.38 GiB |
+| stock step | lora | 512 | 1,216, 2.50 (3) | 1,264, 2.34 (3) | +4.0% | -0.16 GiB |
+| stock step | lora | 1024 | 1,111, 3.85 (3) | 1,183, 3.37 (3) | +6.5% | -0.48 GiB |
+| stock step | lora | 2048 | 995, 5.50 (3) | 1,029, 5.13 (3) | +3.4% | -0.38 GiB |
+| stock step | lora | 4096 | 803, 8.87 (3) | 830, 8.60 ⚠swap (3) | +3.4% | -0.28 GiB |
+| grad checkpoint | full | 1024 | 575, 5.54 (3) | 622, 5.40 (3) | +8.1% | -0.15 GiB |
+| grad checkpoint | full | 2048 | 524, 5.92 (3) | 556, 5.76 (3) | +6.0% | -0.16 GiB |
+| grad checkpoint | full | 4096 | 437, 6.54 (3) | 451, 6.38 (3) | +3.3% | -0.17 GiB |
+| grad checkpoint | full | 8192 | 325, 8.98 ⚠swap (3) | 330, 8.98 ⚠swap (3) | +1.4% | +0.00 GiB |
+| grad checkpoint | lora | 1024 | 943, 2.64 (3) | 969, 2.36 (3) | +2.7% | -0.28 GiB |
+| grad checkpoint | lora | 2048 | 837, 3.10 (3) | 873, 2.96 (3) | +4.3% | -0.14 GiB |
+| grad checkpoint | lora | 4096 | 681, 4.26 (3) | 698, 4.26 (3) | +2.4% | +0.00 GiB |
+| grad checkpoint | lora | 8192 | 503, 6.77 ⚠swap (3) | 508, 6.80 (3) | +0.9% | +0.03 GiB |
+| grad checkpoint | lora | 16384 | 329, 11.89 ⚠swap (2) | 328, 11.89 ⚠swap (3) | -0.1% | +0.00 GiB |
+| grad checkpoint + chunked loss | full | 1024 | 551, 5.54 ⚠swap (3) | 583, 5.44 (3) | +5.8% | -0.10 GiB |
+| grad checkpoint + chunked loss | full | 2048 | 507, 6.23 (2) | 534, 6.07 (3) | +5.3% | -0.16 GiB |
+| grad checkpoint + chunked loss | full | 4096 | 422, 7.33 (2) | 436, 7.48 (3) | +3.4% | +0.14 GiB |
+| grad checkpoint + chunked loss | full | 8192 | 316, 10.04 ⚠swap (2) | 320, 10.04 ⚠swap (3) | +1.1% | +0.00 GiB |
+| grad checkpoint + chunked loss | lora | 1024 | 852, 2.44 (3) | 899, 2.21 (3) | +5.5% | -0.24 GiB |
+| grad checkpoint + chunked loss | lora | 2048 | 777, 2.60 (3) | 808, 2.60 (3) | +4.0% | +0.00 GiB |
+| grad checkpoint + chunked loss | lora | 4096 | 635, 3.60 (3) | 652, 3.60 (3) | +2.7% | +0.00 GiB |
+| grad checkpoint + chunked loss | lora | 8192 | 478, 5.32 (3) | 484, 5.32 (3) | +1.2% | +0.00 GiB |
+| grad checkpoint + chunked loss | lora | 16384 | 321, 6.43 ⚠swap (3) | 319, 6.43 ⚠swap (3) | -0.6% | +0.00 GiB |
+
+**Does the kernel's gain survive inside the step?** Yes, mostly. Per-part breakdown, MLX vs our attention, median of 3 ([`breakdown-attn-run*.jsonl`](../results/train/)):
+
+| setup | part | MLX attention | ours | saved |
 |---|---|---|---|---|
-| *(baseline: mlx-lm stock)* | MLX attention backward 1.7–2.2 TFLOP/s | see above | see above | full 2,048 / LoRA 4,096 |
-| our attention backward (FlashAttention-2 style, [`arena/attention.py`](../arena/attention.py)) | measuring | measuring | measuring | measuring |
+| full T=2048 | attn_x28 | 1,566 ms | 1,394 ms | +172 ms |
+| full T=2048 | mlp_x28 | 1,007 ms | 1,006 ms | +1 ms |
+| full T=2048 | body | 2,582 ms | 2,422 ms | +160 ms |
+| full T=2048 | head_loss | 616 ms | 617 ms | -1 ms |
+| full T=2048 | optimizer | 85 ms | 85 ms | +0 ms |
+| full T=2048 | body peak extra | 3.84 GiB | 3.45 GiB | +0.39 GiB |
+| lora T=4096 | attn_x28 | 4,034 ms | 3,770 ms | +263 ms |
+| lora T=4096 | mlp_x28 | 1,272 ms | 1,282 ms | -10 ms |
+| lora T=4096 | body | 4,178 ms | 4,066 ms | +112 ms |
+| lora T=4096 | head_loss | 1,233 ms | 1,240 ms | -8 ms |
+| lora T=4096 | optimizer | 2 ms | 2 ms | +0 ms |
+| lora T=4096 | body peak extra | 5.81 GiB | 5.30 GiB | +0.51 GiB |
+
+`attn_x28` and `mlp_x28` time all 28 layers alone; `body` is the real forward+backward through all layers (with LoRA, only the last 16 layers run a backward, so `attn_x28` overstates LoRA's attention).
+- Full fine-tune at 2,048 tokens: the body saves 160 of the 172 ms attention saves on its own, about 5% of the step.
+- So the +1.2% end-to-end for the stock full fine-tune at 2,048 is likely noise. An interleaved same-session A/B is running to settle it.
+
+**What it means:**
+- **Speed.** A full fine-tune with checkpointing is 6–8% faster at 1–2k tokens and LoRA 3–6%. The gain fades to zero by 8k–16k, where the kernel is only level with MLX.
+- **Memory.** Peak drops by up to 0.48 GiB at short lengths without checkpointing, and barely moves with it. It fits no new sequence length.
+- **The LoRA setup gains less** because it trains only the last 16 layers: the first 12 never run an attention backward.
+
+Next: our own forward that writes the logsumexp, plus a fused backward with atomic dQ adds. That cuts the backward from 7 matmul-sized products to 5. Variants are in `arena/attention.py` (`fwd="own"`, `dq_mode="atomic"`), being timed.
 
 ## Is training memory-bound or compute-bound?
 

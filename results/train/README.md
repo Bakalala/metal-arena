@@ -13,3 +13,5 @@ Raw JSON from the training benchmarks. `summary.md` is generated from these by `
 | `attn-ours-v2-run*.jsonl` | our attention with the swept defaults (`dq_reg`/`dkv_reg=False`) vs MLX, 3 runs | same |
 
 `fused-run1.json` predates two fixes to the fused loss and is excluded from the summary.
+| `breakdown-attn-run*.jsonl` | step breakdown with MLX vs our attention (full 2048, LoRA 4096), 3 runs | `arena/train_breakdown.py --attn mlx|ours` |
+| `attn-variants-sweep.jsonl` | our attention's kernel variants (`dq_mode`, `fwd`, `*_tr`, `dkv_kvtg`, ...) at T=4096 and 8192 | `arena/attn_probe.py --config ...` |

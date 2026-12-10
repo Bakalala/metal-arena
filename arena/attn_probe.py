@@ -23,21 +23,37 @@ def main():
     p.add_argument("--head-dim", type=int, default=128)
     p.add_argument("--dtype", default="bfloat16")
     p.add_argument("--impls", default="sdpa_causal,sdpa_nomask,naive_causal")
+    p.add_argument("--layout", default="contig", choices=["contig", "model"],
+                   help="model: q/k/v and the output gradient are [B,T,H,d] transposed to [B,H,T,d], as in mlx-lm")
     p.add_argument("--config", default="", help="ours: knobs for arena.attention.set_config, e.g. dq_bk=32,dkv_bq=16")
     a = p.parse_args()
     if a.config:
         from arena import attention as A
 
-        A.set_config(getattr(mx, a.dtype), **{k: (v == "True" if v in ("True", "False") else int(v))
-                                               for k, v in (kv.split("=") for kv in a.config.split(","))})
+        def val(v):
+            if v in ("True", "False"):
+                return v == "True"
+            try:
+                return int(v)
+            except ValueError:
+                return v
+
+        A.set_config(getattr(mx, a.dtype), **{k: val(v) for k, v in (kv.split("=") for kv in a.config.split(","))})
     dt = getattr(mx, a.dtype)
     H, KV, d = a.heads, a.kv_heads, a.head_dim
     rows = []
     for T in [int(s) for s in a.seqs.split(",")]:
-        q = (mx.random.normal((1, H, T, d)) * 0.5).astype(dt)
-        k = (mx.random.normal((1, KV, T, d)) * 0.5).astype(dt)
-        v = (mx.random.normal((1, KV, T, d)) * 0.5).astype(dt)
-        r = mx.random.normal((1, H, T, d)).astype(dt)
+        if a.layout == "model":
+            tr = lambda x: x.transpose(0, 2, 1, 3)
+            q = tr((mx.random.normal((1, T, H, d)) * 0.5).astype(dt))
+            k = tr((mx.random.normal((1, T, KV, d)) * 0.5).astype(dt))
+            v = tr((mx.random.normal((1, T, KV, d)) * 0.5).astype(dt))
+            r = tr(mx.random.normal((1, T, H, d)).astype(dt))
+        else:
+            q = (mx.random.normal((1, H, T, d)) * 0.5).astype(dt)
+            k = (mx.random.normal((1, KV, T, d)) * 0.5).astype(dt)
+            v = (mx.random.normal((1, KV, T, d)) * 0.5).astype(dt)
+            r = mx.random.normal((1, H, T, d)).astype(dt)
         mx.eval(q, k, v, r)
         scale = d ** -0.5
 
@@ -75,7 +91,7 @@ def main():
                         t = time.perf_counter()
                         mx.eval(fn(q, k, v))
                         ts.append(time.perf_counter() - t)
-                    row = dict(T=T, impl=name, part=part, config=a.config, ms=statistics.median(ts) * 1e3,
+                    row = dict(T=T, impl=name, part=part, layout=a.layout, config=a.config, ms=statistics.median(ts) * 1e3,
                                peak_extra_mib=(mx.get_peak_memory() - base) / 2**20)
                 except Exception as e:  # noqa: BLE001
                     row = dict(T=T, impl=name, part=part, error=str(e)[:160])
