@@ -407,6 +407,7 @@ It works under `mx.compile`. Its bf16 gradients are at least as close to fp32 as
 - **It also makes a full fine-tune at 16,384 tokens reliable.** With the cache at its default, 2 of 3 runs swapped (1,000 and 362 MiB). With it off, the worst run swapped 17 MiB, against our 256 MiB limit.
 - A 1 GiB cap is the middle ground: about 1 GiB saved at ≤0.5% speed.
 - **Recommendation for long sequences on a 16 GB Mac:** `mx.set_cache_limit(0)`, or a small cap. The "doesn't fit" verdicts in the earlier sweeps were measured with the cache at its default, so they're pessimistic. A re-sweep with the cache off is next.
+- **Full 32,768 with the cache off still doesn't fit:** 120 tok/s, MLX peak 8.46 GiB, real footprint 8.76 GiB, swapped 999 MiB ([`long-seq.jsonl`](../results/train/long-seq.jsonl)). Full 16k with the cache at its default reached the same 8.76 GiB footprint and swapped in 2 of 3 runs. On this machine, with its usual apps open, swapping starts at roughly 8.5 GiB of real footprint. Past 16k, a full fine-tune needs less memory itself, not just less cache.
 
 **Knob sweep, head + loss alone at 4,096 tokens** (one run per setting, [`cce-knobs.jsonl`](../results/train/cce-knobs.jsonl); stock: 877 ms frozen / 1,184 ms trained):
 - **Trained head: `bwd=atomic` is the one big lever.** 2,190 ms vs 3,051 ms default (−28%). It accumulates the head gradient with fp32 atomics in one kernel, so it does 4 products instead of 5 and isn't bitwise reproducible. Peak extra memory is 0.61 GiB vs 0.05 GiB, but still far below stock's 2.32 GiB.
