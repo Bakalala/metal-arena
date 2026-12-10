@@ -34,3 +34,4 @@ Raw JSON from the training benchmarks. `summary.md` is generated from these by `
 | `cce-knobs.jsonl` | head + loss at 4,096 tokens, one run per CCE knob setting | `arena/head_mem.py --variants cce --cce-config ...` |
 | `stack-run1.json` | our attention + our CCE + grad checkpointing, sweep | `arena/train_step.py --sweep --losses cce --attn ours --grad-checkpoint` |
 | `long-seq.jsonl` | single long runs (LoRA 32k, full 16k; skipped sweep configs), each in its own process | `arena/train_step.py ...` (args in each row) |
+| `cache-limit.jsonl` | LoRA 32k / full 16k / full 32k with MLX's buffer cache off vs default | `mx.set_cache_limit(...)` + `arena/train_step.py` via runpy |

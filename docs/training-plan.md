@@ -356,6 +356,20 @@ It works under `mx.compile`. Its bf16 gradients are at least as close to fp32 as
   - At a ~5 GiB peak on a 16 GB machine, the swap figure tonight tracks the machine's state, not the configuration. The sweep's "doesn't fit" verdicts at these peaks, including the one that skipped full 8k, are not reliable.
   - The fit claims above rest on runs that showed no swap. They need re-checking after a reboot.
 
+**Past 16k: the buffer cache, and 32k** ([`cache-limit.jsonl`](../results/train/cache-limit.jsonl); both kernels + grad checkpointing; 1 warmup + 2 timed steps each):
+
+| setup | MLX buffer cache | tok/s | peak | swapped |
+|---|---|---|---|---|
+| LoRA 32,768 | off (`mx.set_cache_limit(0)`) | 184 | 6.65 GiB | 716 MiB |
+| LoRA 32,768 | default | 184 | 6.71 GiB | 1,039 MiB |
+| full 16,384 | off | 199 | 6.02 GiB | **0** (2nd clean run) |
+| full 32,768 | off | 120 | 8.52 GiB | 524 MiB |
+
+- **The buffer cache isn't what swaps at 32k.** Turning it off changes nothing consistently, and speed is identical.
+- **Full 16,384 is confirmed** by a second clean run.
+- **A full fine-tune runs at 32,768 tokens** with an 8.52 GiB peak and steady step times (273 s each), but it swaps, so it doesn't count as fitting.
+- LoRA 32k swaps at a 6.65 GiB peak while full 16k doesn't at 6.02 GiB. A trace of swap-outs, compressor size and process footprint during a LoRA 32k step is running to see what pages out, and when.
+
 **Knob sweep, head + loss alone at 4,096 tokens** (one run per setting, [`cce-knobs.jsonl`](../results/train/cce-knobs.jsonl); stock: 877 ms frozen / 1,184 ms trained):
 - **Trained head: `bwd=atomic` is the one big lever.** 2,190 ms vs 3,051 ms default (−28%). It accumulates the head gradient with fp32 atomics in one kernel, so it does 4 products instead of 5 and isn't bitwise reproducible. Peak extra memory is 0.61 GiB vs 0.05 GiB, but still far below stock's 2.32 GiB.
 - **Every other knob** (splits, slots, tile shapes, bk, tnd) lands within about 11% of the default, frozen or trained. The best frozen-head setting is 1,571 ms vs 1,775 ms default. Swapping the tile's wm/wn for larger tm/tn makes it 12–20% slower.
