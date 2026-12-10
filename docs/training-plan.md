@@ -273,7 +273,20 @@ To find out why, [`arena/head_mem.py`](../arena/head_mem.py) measures the head +
 
 - **Graph width is what matters.** With `MLX_BFS_MAX_WIDTH=1` the chunked loss with a frozen head (LoRA) needs **1.08 GiB, under half of stock's 2.32**. Smaller command buffers don't help.
 - **A trained head still doesn't benefit** (4.84 GiB): autodiff collects the 16 per-chunk head gradients before summing them. Fixing that needs a single in-place accumulator, which MLX's lazy graph doesn't express.
-- Whether `MLX_BFS_MAX_WIDTH=1` changes what fits in a full training step, and what it costs in speed, is being measured.
+**In the real training step** ([`bfs-width.jsonl`](../results/train/bfs-width.jsonl), peak memory measured inside MLX):
+
+| setup | `MLX_BFS_MAX_WIDTH=20` (default) | `MLX_BFS_MAX_WIDTH=1` | runs |
+|---|---|---|---|
+| LoRA 16,384 tokens, checkpointing + chunked loss | 320–321 tok/s · 6.43 GiB | 320–321 tok/s · **4.46 GiB** | 3 each, identical |
+| full 8,192, checkpointing + chunked loss | 316 tok/s · 10.04 GiB | 317 tok/s · 9.58 GiB | 1 |
+| full 8,192, checkpointing, stock loss | 325 tok/s · 8.98 GiB | 326 tok/s · 9.00 GiB | 1 |
+| LoRA 4,096, stock | 803 tok/s · 8.87 GiB | 803 tok/s · 8.88 GiB | 1 |
+| LoRA **32,768**, checkpointing + chunked loss | timed out earlier (> 600 s per sweep config) | 192 tok/s · 7.12 GiB, but **5.3 GB swapped** | 1 (2 steps) |
+
+- **For LoRA with mlx-lm's chunked loss, one environment variable cuts peak memory by 1.97 GiB (−31%) at no speed cost.** It's worth reporting on mlx-lm PR #1983.
+- It doesn't help a full fine-tune: the trained head's per-chunk gradients are the problem there. That's what our cut-cross-entropy kernel targets ([`arena/cce.py`](../arena/cce.py), being measured).
+- LoRA at 32k now runs, but swaps heavily even though MLX's active peak is only 7.12 GiB. MLX's buffer cache, which keeps freed memory for reuse, is the next suspect (`mx.set_cache_limit`).
+- These runs swapped 0.3–1.5 GiB whatever the setting. By this point in the night the machine held 2.7 GB of accumulated swap, so the swap figures here are environmental; the peak-memory column is the comparison.
 
 ## Is training memory-bound or compute-bound?
 

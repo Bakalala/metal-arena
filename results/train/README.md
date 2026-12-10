@@ -28,3 +28,4 @@ Raw JSON from the training benchmarks. `summary.md` is generated from these by `
 | `attn-strided-{mlx,best-on,best-off,default-on,default-off}-run*.jsonl` | strided reads vs copying inputs first, in mlx-lm's layout, 3 runs | `arena/attn_probe.py --layout model --module attention_dev` |
 | `mlx-sdpa-vjp-block.jsonl` | MLX attention fwd+bwd vs its `MLX_SDPA_VJP_BLOCK` knob (fairness check) | `MLX_SDPA_VJP_BLOCK=... arena/attn_probe.py` |
 | `head-mem-sched.jsonl` | head + loss memory under `MLX_BFS_MAX_WIDTH` / `MLX_MAX_OPS_PER_BUFFER` / `MLX_MAX_MB_PER_BUFFER` | `arena/head_mem.py` |
+| `bfs-width.jsonl` | training step under `MLX_BFS_MAX_WIDTH=20` (default) vs `1`; LoRA 16k ×3, full 8k, LoRA 32k | `MLX_BFS_MAX_WIDTH=... arena/train_step.py` |
