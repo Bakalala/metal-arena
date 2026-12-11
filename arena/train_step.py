@@ -113,7 +113,8 @@ def run_one(a):
     n_params = sum(v.size for _, v in tree_flatten(model.parameters()))
     n_train = sum(v.size for _, v in tree_flatten(model.trainable_parameters()))
     optimizer = optim.Adam(learning_rate=1e-5)
-    loss_fn = {"mlx_lm": mlx_lm_loss, "fused": fused_loss, "chunked_ckpt": chunked_ckpt_loss, "seq_ce": seq_ce_loss, "cce": cce_loss}[a.loss]
+    loss_fn = {"mlx_lm": mlx_lm_loss, "fused": fused_loss, "chunked_ckpt": chunked_ckpt_loss, "seq_ce": seq_ce_loss, "cce": cce_loss,
+               "cce_dev": partial(cce_loss, module="arena.cce_dev")}[a.loss]
     if a.grad_checkpoint:
         from mlx_lm.tuner.trainer import grad_checkpoint
 
@@ -129,6 +130,38 @@ def run_one(a):
     if a.loss == "fused":
         a.compile = False  # our fused loss syncs between chunks; mx.compile forbids that
     step = partial(mx.compile, inputs=state, outputs=state)(step_fn) if a.compile else step_fn
+
+    if a.offload_opt:
+        # Adam's m and v (2 x the trainable parameters) live on the SSD between steps:
+        # forward + backward run without them, then the update loads, applies and saves.
+        # Same arithmetic as the in-memory step. Writes 2 x trainable bytes per step.
+        from mlx.utils import tree_unflatten
+
+        from arena.harness import require_external_disk
+
+        require_external_disk(a.offload_opt)
+        opt_path = os.path.join(a.offload_opt, f"adam-state-{os.getpid()}.safetensors")
+        grad_state = [model.state, mx.random.state]
+
+        def grad_fn(batch, lengths):
+            (lvalue, toks), grad = loss_value_and_grad(model, batch, lengths)
+            return lvalue, toks, grad
+
+        grad_step = partial(mx.compile, inputs=grad_state, outputs=grad_state)(grad_fn) if a.compile else grad_fn
+
+        def step(batch, lengths):
+            lvalue, toks, grad = grad_step(batch, lengths)
+            mx.eval(lvalue, grad)
+            if os.path.exists(opt_path):
+                loaded = mx.load(opt_path)
+                optimizer.state = tree_unflatten([(k, loaded.get(k, v)) for k, v in tree_flatten(optimizer.state)])
+            optimizer.update(model, grad)
+            del grad
+            flat = tree_flatten(optimizer.state)
+            mx.eval([v for _, v in flat], model.parameters())
+            mx.save_safetensors(opt_path, {k: v for k, v in flat if v.size > 1})
+            optimizer.state = tree_unflatten([(k, v if v.size <= 1 else mx.zeros((), v.dtype)) for k, v in flat])
+            return lvalue, toks
 
     B, T = a.batch, a.seq
     batch = mx.random.randint(0, QWEN3_0_6B["vocab_size"], (B, T + 1))
@@ -155,6 +188,8 @@ def run_one(a):
         loss = one()
         times.append(time.perf_counter() - t)
     sw1 = swapped_out_bytes()
+    if a.offload_opt and os.path.exists(opt_path):
+        os.remove(opt_path)
     swapped = (sw1 - sw0) if sw0 is not None and sw1 is not None else None
     med = statistics.median(times)
     return dict(
@@ -162,7 +197,7 @@ def run_one(a):
         grad_checkpoint=a.grad_checkpoint, params=n_params, trainable_params=n_train,
         step_s_median=med, step_s_all=times, tokens_per_s=B * T / med,
         peak_bytes=mx.get_peak_memory(), static_bytes=static, warmup_s=warm_s,
-        loss_first=loss0, loss_last=loss, swapped_out_bytes=swapped, cache_limit_mb=a.cache_limit_mb,
+        loss_first=loss0, loss_last=loss, swapped_out_bytes=swapped, cache_limit_mb=a.cache_limit_mb, offload_opt=bool(a.offload_opt),
         footprint_peak_bytes=(phys_footprint() or (None, None))[1],  # process lifetime max, as the OS counts it
         fits=bool(swapped is not None and swapped < SWAP_LIMIT), status="ok",
     )
@@ -209,20 +244,21 @@ def chunked_ckpt_loss(model, batch, lengths):
 _CCE = {}
 
 
-def cce_loss(model, batch, lengths):
+def cce_loss(model, batch, lengths, module="arena.cce"):
     """Cut-cross-entropy (arena/cce.py): Metal kernels that never build the [T, V]
     logits; the head gradient is accumulated tile by tile. Every position is a
     target here (lengths = [0, T])."""
     import mlx.core as mx
 
-    from arena.cce import make_cce
+    import importlib
 
+    make_cce = importlib.import_module(module).make_cce
     inputs, targets = batch[:, :-1], batch[:, 1:]
     hidden = model.model(inputs)
     head = model.model.embed_tokens if model.args.tie_word_embeddings else model.lm_head
     head_grad = "weight" in head.trainable_parameters()
     knobs = os.environ.get("ARENA_CCE_CONFIG", "")  # e.g. "bwd=atomic"
-    key = (head_grad, knobs)
+    key = (module, head_grad, knobs)
     if key not in _CCE:
         _CCE[key] = make_cce(head_grad=head_grad, **parse_knobs(knobs))
     h = hidden.reshape(-1, hidden.shape[-1])
@@ -300,7 +336,7 @@ def sweep(a):
             for seq in [int(s) for s in a.seqs.split(",")]:
                 cmd = [sys.executable, "-m", "arena.train_step", "--mode", mode, "--loss", loss,
                        "--seq", str(seq), "--batch", str(a.batch), "--steps", str(a.steps),
-                       "--dtype", a.dtype] + (["--grad-checkpoint"] if a.grad_checkpoint else []) + ([] if a.compile else ["--no-compile"]) + ["--attn", a.attn] + (["--attn-config", a.attn_config] if a.attn_config else []) + ["--attn-module", a.attn_module] + ([] if a.cache_limit_mb is None else ["--cache-limit-mb", str(a.cache_limit_mb)])
+                       "--dtype", a.dtype] + (["--grad-checkpoint"] if a.grad_checkpoint else []) + ([] if a.compile else ["--no-compile"]) + ["--attn", a.attn] + (["--attn-config", a.attn_config] if a.attn_config else []) + ["--attn-module", a.attn_module] + ([] if a.cache_limit_mb is None else ["--cache-limit-mb", str(a.cache_limit_mb)]) + (["--offload-opt", a.offload_opt] if a.offload_opt else [])
                 t = time.perf_counter()
                 try:
                     p = subprocess.run(cmd, capture_output=True, text=True, timeout=a.timeout)
@@ -330,7 +366,7 @@ def sweep(a):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--mode", default="full", choices=["full", "lora"])
-    p.add_argument("--loss", default="mlx_lm", choices=["mlx_lm", "fused", "chunked_ckpt", "seq_ce", "cce"])
+    p.add_argument("--loss", default="mlx_lm", choices=["mlx_lm", "fused", "chunked_ckpt", "seq_ce", "cce", "cce_dev"])
     p.add_argument("--seq", type=int, default=1024)
     p.add_argument("--batch", type=int, default=1)
     p.add_argument("--steps", type=int, default=5)
@@ -341,6 +377,7 @@ def main():
     p.add_argument("--attn", default="mlx", choices=["mlx", "ours"])
     p.add_argument("--attn-module", default="attention", help="arena.<module> for --attn ours")
     p.add_argument("--attn-config", default="", help="knobs for arena.attention, e.g. fwd=own,dq_mode=atomic")
+    p.add_argument("--offload-opt", default="", help="directory: keep Adam state on disk between steps")
     p.add_argument("--cache-limit-mb", type=float, default=None, help="mx.set_cache_limit (MiB); default: MLX's")
     p.add_argument("--sweep", action="store_true")
     p.add_argument("--modes", default="full,lora")

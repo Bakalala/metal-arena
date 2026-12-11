@@ -1,0 +1,5 @@
+Samsung PSSD T9 (2 TB, exFAT), 2026-12-11, connected over USB-C.
+macOS reports the link at 480 Mb/s (USB 2.0 speed; system_profiler SPUSBHostDataType "Link Speed").
+Write rate measured by file growth over 10 s during an F_NOCACHE sequential write: 33.7 MB/s.
+scripts/ssd_bandwidth.py printed "write 0.0 GB/s, read 0.0 GB/s" (it rounds to 0.1 GB/s).
+Not usable for streaming training state at this link speed; re-measure on a 10/20 Gb/s USB-C cable or port.

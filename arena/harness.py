@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gc
+import os
 import time
 import traceback
 from typing import Dict, Optional
@@ -58,6 +59,27 @@ def phys_footprint():
         return int(buf[2 + 7]), int(buf[2 + 28])  # ri_phys_footprint, ri_lifetime_max_phys_footprint
     except Exception:
         return None
+
+
+def require_external_disk(path: str) -> None:
+    """Refuse to put training I/O (weights, optimizer state) on the internal SSD.
+
+    The internal SSD is soldered in and not replaceable, so heavy write traffic goes
+    to an external drive only. Checks the volume holding `path` with `diskutil`."""
+    import subprocess
+    import sys
+
+    if sys.platform != "darwin":
+        return
+    path = os.path.realpath(path)
+    df = subprocess.run(["df", path], capture_output=True, text=True).stdout.splitlines()
+    dev = df[-1].split()[0] if len(df) > 1 else path
+    out = subprocess.run(["diskutil", "info", dev], capture_output=True, text=True).stdout
+    loc = next((ln.split(":", 1)[1].strip() for ln in out.splitlines() if "Device Location" in ln), "")
+    internal = next((ln.split(":", 1)[1].strip() for ln in out.splitlines() if ln.strip().startswith("Internal:")), "")
+    if loc != "External" and internal != "No":
+        raise SystemExit(f"refusing to write training state to {path}: not on an external drive "
+                         f"(diskutil: Device Location={loc or '?'}, Internal={internal or '?'})")
 
 
 def release_caches():
