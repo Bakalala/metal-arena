@@ -40,3 +40,4 @@ Raw JSON from the training benchmarks. `summary.md` is generated from these by `
 | `ab-cache-limit.jsonl` | interleaved 3-round A/B: MLX buffer cache default vs 1 GiB vs off; tok/s, MLX peak, OS footprint peak | `arena/train_step.py --cache-limit-mb {0,1024}` |
 | `cacheoff-stock-gradckpt-run1.json`, `cacheoff-stack-run1.json` | longest-sequence sweep with MLX's buffer cache off, stock mlx-lm vs ours (fair comparison) | `arena/train_step.py --sweep --grad-checkpoint --cache-limit-mb 0 ...` |
 | `cce-dev-head-4096.jsonl`, `cce-dev-head-8192.jsonl` | head + loss: stock vs cce.py vs cce_dev (register-accumulator kernels), 3 runs each | `arena/head_mem.py --variants naive,cce,cce_dev` |
+| `ab-cce-dev.jsonl` | interleaved 3-round whole-step A/B, cce.py vs cce_dev | `arena/train_step.py --loss {cce,cce_dev} --attn ours --grad-checkpoint --cache-limit-mb 0` |

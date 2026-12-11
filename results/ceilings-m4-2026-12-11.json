@@ -1,0 +1,68 @@
+{
+ "machine": {
+  "chip": "Apple M4",
+  "gpu_cores": 10,
+  "memory_gb": 16.0,
+  "os": "macOS 27.2.1",
+  "arch": "arm64",
+  "published_bw_gbps": 120.0,
+  "packages": {
+   "python": "3.12.13",
+   "numpy": "2.5.5",
+   "mlx": "0.32.5",
+   "torch": "2.15.0",
+   "matplotlib": "3.11.2",
+   "tinygrad": "0.14.0",
+   "triton": "3.9.0+gitfaeadbc2",
+   "tilelang": "0.1.16",
+   "numba": "0.67.0",
+   "numba-metal": "0.1.0.dev0"
+  }
+ },
+ "ceilings": {
+  "bw_read_kernel_gbps": 90.32022498449817,
+  "bw_copy_kernel_gbps": 84.51415904958691,
+  "bw_mlx_elementwise_gbps": 89.64283099569113,
+  "bw_read_only_gbps": 85.83638921559832,
+  "peak_bw_gbps": 90.32022498449817,
+  "peak_tflops_fp16": 3.6482204645268,
+  "peak_tflops_bf16": 3.646897435642395,
+  "peak_tflops_fp32": 2.942556220862757,
+  "method": "bandwidth = best of: float4 Metal copy kernel, MLX x+1 (both 2*512MiB moved), MLX sum and float4 Metal read kernels (grid-stride and contiguous-chunk, 6 launch shapes; 512MiB read); compute = 2*4096^3 / time of an MLX 4096^3 matmul; median of 10; then the median over 3 separate processes"
+ },
+ "runs": [
+  {
+   "bw_read_kernel_gbps": 90.32022498449817,
+   "bw_copy_kernel_gbps": 86.44684494869391,
+   "bw_mlx_elementwise_gbps": 89.64283099569113,
+   "bw_read_only_gbps": 83.45576157902008,
+   "peak_bw_gbps": 90.32022498449817,
+   "peak_tflops_fp16": 3.6490115238475207,
+   "peak_tflops_bf16": 3.641663260027044,
+   "peak_tflops_fp32": 2.942556220862757,
+   "method": "bandwidth = best of: float4 Metal copy kernel, MLX x+1 (both 2*512MiB moved), MLX sum and float4 Metal read kernels (grid-stride and contiguous-chunk, 6 launch shapes; 512MiB read); compute = 2*4096^3 / time of an MLX 4096^3 matmul; median of 10"
+  },
+  {
+   "bw_read_kernel_gbps": 86.81261462680538,
+   "bw_copy_kernel_gbps": 84.51415904958691,
+   "bw_mlx_elementwise_gbps": 87.40148374171758,
+   "bw_read_only_gbps": 85.83638921559832,
+   "peak_bw_gbps": 87.40148374171758,
+   "peak_tflops_fp16": 3.6482204645268,
+   "peak_tflops_bf16": 3.646897435642395,
+   "peak_tflops_fp32": 2.896604871166637,
+   "method": "bandwidth = best of: float4 Metal copy kernel, MLX x+1 (both 2*512MiB moved), MLX sum and float4 Metal read kernels (grid-stride and contiguous-chunk, 6 launch shapes; 512MiB read); compute = 2*4096^3 / time of an MLX 4096^3 matmul; median of 10"
+  },
+  {
+   "bw_read_kernel_gbps": 100.37784686019567,
+   "bw_copy_kernel_gbps": 83.44063147557972,
+   "bw_mlx_elementwise_gbps": 90.02142670324444,
+   "bw_read_only_gbps": 92.66247520105154,
+   "peak_bw_gbps": 100.37784686019567,
+   "peak_tflops_fp16": 3.646687843277042,
+   "peak_tflops_bf16": 3.649475839206995,
+   "peak_tflops_fp32": 2.948635078517123,
+   "method": "bandwidth = best of: float4 Metal copy kernel, MLX x+1 (both 2*512MiB moved), MLX sum and float4 Metal read kernels (grid-stride and contiguous-chunk, 6 launch shapes; 512MiB read); compute = 2*4096^3 / time of an MLX 4096^3 matmul; median of 10"
+  }
+ ]
+}
