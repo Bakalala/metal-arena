@@ -79,6 +79,44 @@ def test_layerwise_grads_equal_autodiff(tied, B, T, compile):
         assert "model.embed_tokens.weight" in grads and "lm_head.weight" not in grads
 
 
+@pytest.mark.parametrize("compile", [False, True])
+@pytest.mark.parametrize("tied", [True, False])
+@pytest.mark.parametrize("layer_vjp,save_every,mlp_chunk", [
+    ("split", 1, None), ("whole", 2, None), ("whole", 3, None), ("split", 2, None),
+    ("split", 1, 4), ("split", 2, 8)])
+def test_split_vjp_and_checkpointing_are_bitwise_identical(compile, tied, layer_vjp, save_every, mlp_chunk):
+    """layer_vjp="split" / save_every>1 change what is held, not what is computed:
+    gradients (value_and_grad) and 2 Adam steps (step(), where layers are updated during
+    the backward that recomputes from them) bitwise equal to the defaults (CPU, 4 layers:
+    save_every=3 leaves a short last segment; mlp_chunk: the MLP half's per-token
+    backward in chunks, weight gradients over all tokens; NB chunks of an odd number of
+    rows (5, or 1) did change last bits on the CPU: the matmul takes another path for
+    such row counts). Except split + compile: splitting the
+    compiled layer vjp in two moves mx.compile's fusion boundaries, which changes last
+    fp32 bits (the same effect as compile vs eager above); held to the same 1e-5."""
+    inputs, targets = data(2, 16)
+    res = []
+    for kw in ({}, dict(layer_vjp=layer_vjp, save_every=save_every, mlp_chunk=mlp_chunk)):
+        model = build_model(cfg(tied, layers=4), mx.float32)
+        tr = LayerwiseTrainer(model, compile=compile, **kw)
+        loss, g = tr.value_and_grad(inputs, targets)
+        tr2 = LayerwiseTrainer(model, lambda: AdamTyped(1e-2, state_dtype=mx.float32), compile=compile, **kw)
+        losses = [tr2.step(inputs, targets)["loss"] for _ in range(2)]
+        res.append((loss.item(), flat(g), losses, flat(model.parameters())))
+    (l0, g0, s0, p0), (l1, g1, s1, p1) = res
+    assert l0 == l1
+    if compile and layer_vjp == "split":
+        assert s1 == pytest.approx(s0, rel=1e-6)
+        for k in g0:
+            assert max_rel(g1[k], g0[k]) < 1e-5, k
+        return
+    assert s0 == s1
+    for k in g0:
+        assert mx.array_equal(g0[k], g1[k]).item(), k
+    for k in p0:
+        assert mx.array_equal(p0[k], p1[k]).item(), k
+
+
 def test_per_layer_clipping_bounds_each_group():
     model = build_model(cfg(), mx.float32)
     inputs, targets = data(2, 16)
@@ -194,6 +232,46 @@ def test_chunked_update_equals_unchunked(make):
         params.append(flat(model.parameters()))
     for k in params[0]:
         assert max_rel(params[1][k], params[0][k]) < 1e-6, k
+
+
+@pytest.mark.parametrize("make", [
+    lambda c: AdamTyped(1e-2, state_dtype=mx.float32, chunk_elems=c, weight_decay=0.1),
+    lambda c: Adam8bit(1e-2, chunk_elems=c, min_8bit_size=0),
+    lambda c: Adam8bit(1e-2, chunk_elems=c),  # norm weights keep fp32 states
+])
+@pytest.mark.parametrize("chunk", [None, 4096])
+def test_split_embedding_update_is_bitwise_identical(make, chunk):
+    """split_embed (rows the lookup gradient can't touch updated right after the head,
+    token rows at the end) == the one-shot embedding update: weights and optimizer
+    states bitwise equal after 3 steps (CPU: the gradients are deterministic). The
+    reported grad norm is summed in another order: equal to 1e-6."""
+    inputs, targets = data(2, 16)
+    res = []
+    for split in (False, True):
+        model = build_model(cfg(), mx.float32)
+        tr = LayerwiseTrainer(model, lambda: make(chunk), split_embed=split)
+        assert (tr._split_embed_opt() is not None) == split
+        norms = [tr.step(inputs, targets)["grad_norm"] for _ in range(3)]
+        res.append((flat(model.parameters()), {k: flat(o.state) for k, o in tr.opts.items()}, norms))
+    (p0, s0, n0), (p1, s1, n1) = res
+    for k in p0:
+        assert mx.array_equal(p0[k], p1[k]).item(), k
+    for g in s0:
+        assert s0[g].keys() == s1[g].keys()
+        for k in s0[g]:
+            assert mx.array_equal(s0[g][k], s1[g][k]).item(), (g, k)
+    assert n1 == pytest.approx(n0, rel=1e-6)
+
+
+def test_chunked_grad_sumsq_matches():
+    model = build_model(cfg(), mx.float32)
+    g = mx.random.normal((512, 64))
+    norms = []
+    for sq_chunk in (None, 1000):  # 1000: a 32768-element tensor in 33 pieces
+        tr = LayerwiseTrainer(model, compile=False)
+        tr.sq_chunk = sq_chunk
+        norms.append(tr._sumsq(g).item())
+    assert norms[1] == pytest.approx(norms[0], rel=1e-6)
 
 
 # ---------------------------------------------------------------- 8-bit codec

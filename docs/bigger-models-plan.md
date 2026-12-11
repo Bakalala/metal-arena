@@ -42,10 +42,50 @@ Setup: [`arena/big_ft.py`](../arena/big_ft.py), a layer-wise backward that updat
 
 - **A full-parameter fine-tune of a 1.7B model (Qwen3-1.7B shapes) runs on a 16 GB M4**, swap-free at 2k and 4k tokens.
 - **8-bit Adam is what makes it fit.** The same loop with bf16 Adam state runs out of memory at 1k tokens. Stock mlx-lm stores every gradient at once on top of that, so it needs strictly more.
-- **Memory is mostly fixed:** 6.61 GiB static (weights plus 3.41 GiB of 8-bit Adam state), and the peak is flat from 1k to 4k. The ~2.9 GiB above static is mostly the embedding update (extra copies of the 151,936 × 2,048 table) and the tied head gradient held through the layer loop (0.62 GB), by arithmetic. Trimming them is the next step toward 8k+.
-- **8-bit Adam's cost:** the update adds about 1 s per step at 0.6B (5.42 vs 4.44 s; −18% tok/s at 2k). It's plain MLX ops, so a fused Metal kernel is the obvious fix.
-- **Loss:** 4 steps on random tokens give the same loss with bf16 and 8-bit states (12.434 → 12.165 for both). That says nothing about longer training, so a real loss-curve comparison is still to do.
+- **Memory before the trim:** 6.61 GiB static (weights plus 3.41 GiB of 8-bit Adam state), with the peak ~2.9 GiB above it even at 1k tokens. What that was is measured in the next section.
+- **8-bit Adam's cost before the kernel:** the update added about 1 s per step at 0.6B (5.42 vs 4.44 s; −18% tok/s at 2k).
+- **Loss:** 4 steps on random tokens give the same loss with bf16 and 8-bit states (12.434 → 12.165 for both). That says nothing about longer training, so a real loss-curve comparison is running (fp32 vs bf16 vs 8-bit state, plus linear 8-bit as a negative control; [`scripts/loss_curve.py`](../scripts/loss_curve.py)).
 - The 1k swap (325 MiB) at the same footprint as the clean 2k/4k runs looks environmental; the machine held 3.5 GB of swap from earlier runs.
+
+### Memory trim and a fused 8-bit Adam kernel (2026-12-11)
+
+**Where the ~2.9 GiB went** (1.7B, 2k tokens, measured per phase with `--mem-trace`; static 6.61 GiB):
+
+| phase | peak in phase | what it was |
+|---|---|---|
+| forward | 6.96 GiB | |
+| head | 7.54 GiB | the head gradient dW (0.58 GiB) |
+| layer loop | 9.34 GiB | recompute + vjp and the Python 8-bit update in one graph (+1.86 GiB per layer: vjp alone +0.49, update about +0.33); dW held through the loop |
+| embedding update | **9.52 GiB** | mostly the grad-norm sum: `square(g.astype(fp32)).sum()` made a 1.16 GiB fp32 copy of the 311M-element gradient; plus chunk outputs, `concatenate` and the summed gradient |
+
+**Changes** (all tested to give the same updates; [`arena/adam8_metal.py`](../arena/adam8_metal.py), [`arena/big_ft.py`](../arena/big_ft.py)):
+- **A fused Metal kernel for 8-bit Adam:** it decodes, steps and re-encodes in one pass per tensor, one simdgroup per 64-element block, with no fp32 temporaries. It is **bitwise equal** to the Python implementation in 24 step comparisons (bf16/fp16/fp32 weights, weight decay, linear and log codes, stochastic rounding, blocks of 32/64/128, padded blocks). Matching needed `precise::sqrt` and `precise::log`.
+- **Big tensors update in place,** chunk by chunk, into the weight's own buffer. This needed an `mx.synchronize()` before each write: without it, every chunk silently copied the whole table (660 vs 98 MB extra).
+- **The grad-norm sum runs in chunks** for tensors over 2^24 elements (only the reported norm can differ, in its last fp32 bits; with clipping on, the exact expression is kept).
+- **The tied head gradient is no longer held:** right after the head, the embedding rows that the step's tokens don't touch are updated from dW. Only the touched rows of dW are kept, for the end. Weights and state are bitwise identical.
+- **Opt-in for long sequences:**
+  - `--layer-vjp split`: differentiate attention and MLP one after the other.
+  - `--mlp-chunk N`: the MLP backward runs in token chunks. Bitwise equal; halves the 16k MLP peak.
+  - `--save-every K`: keep 1 in K layer inputs and recompute the rest.
+
+**Before / after** (one run of 3 timed steps per row unless noted; MFU on the 3.65 TFLOP/s bf16 peak; swap is the system-wide counter):
+
+| model | tokens | options | before: tok/s · MFU · footprint · swap | after: tok/s · MFU · footprint · swap |
+|---|---|---|---|---|
+| 0.6B | 2,048 | | 378 · 44% · 4.04 GiB · 189 MiB | **493 · 58%** · 3.14 GiB · 0 |
+| 1.7B | 2,048 | | 146 · 44% · 9.85 GiB · 0 | **203 · 61%** · 7.91 GiB · 0.63 GB (two later runs: 0) |
+| 1.7B | 4,096 | | 163 · 52% · 9.85 GiB · 0 | **191 · 61%** · 8.18 GiB · 0 |
+| 1.7B | 8,192 | | 156 · 56% · 10.02 GiB · 2.0 GB | **169 · 61%** · 9.23 GiB · 1.26 GB; repeat 9.26 GiB · **0** |
+| 1.7B | 8,192 | long-seq options | | 135 · 49% · 8.20 GiB · 0.43 GB |
+| 1.7B | 16,384 | default (before) / long-seq options (after) | 130 · 57% · 11.85 GiB · 5.0 GB | 104 · 46% · 9.03 GiB · 2.4 GB; repeat 106 · 46% · 2.9 GB |
+
+"Long-seq options" are `--layer-vjp split --mlp-chunk 2048 --save-every 4`.
+
+- **The kernel made 8-bit Adam cheaper than bf16 Adam was:** 0.6B at 2k is now 4.15 s per step (Python 8-bit path, same session: 5.50 s; bf16 Adam row above: 4.44 s).
+- **The 1.7B runs 2k–8k at ~61% MFU,** with footprint down 1.7–1.9 GiB at 2k and 4k.
+- **8k is swap-free on a repeat run** (the first run swapped 1.26 GB at the same footprint).
+- **16k still swaps** (2.4 and 2.9 GB) even though its footprint (9.03 GiB) is below where 8k ran clean, so footprint alone doesn't explain the paging there. Not solved.
+- The GPU backward isn't run-to-run reproducible (it wasn't before these changes either), so the GPU equivalence tests feed fixed gradients. Tests: [`tests/test_big_ft.py`](../tests/test_big_ft.py) (CPU) and [`tests/test_adam8_metal.py`](../tests/test_adam8_metal.py) (GPU); full suite 617 passed, 42 skipped.
 
 ## Milestone B: full fine-tune of 7B streamed from an EXTERNAL SSD (demo)
 Hard rule: all write traffic goes to an external Thunderbolt/USB4 NVMe. The internal SSD is never used
