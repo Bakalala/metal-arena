@@ -241,7 +241,7 @@ def measure_ceilings() -> dict:
 
     # Compute: large square matmuls.
     n = 4096
-    for dt, key in [(mx.float16, "peak_tflops_fp16"), (mx.float32, "peak_tflops_fp32")]:
+    for dt, key in [(mx.float16, "peak_tflops_fp16"), (mx.bfloat16, "peak_tflops_bf16"), (mx.float32, "peak_tflops_fp32")]:
         a = mx.random.normal((n, n)).astype(dt)
         b = mx.random.normal((n, n)).astype(dt)
         mx.eval(a, b)
