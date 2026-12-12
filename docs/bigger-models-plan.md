@@ -111,8 +111,18 @@ Does 8-bit optimizer state change how training goes? And is Muon a better optimi
 - **8-bit state changed nothing measurable,** for Adam or for Muon. The fp32, bf16 and 8-bit curves of each optimizer stay within ±0.08 of each other with no consistent order. Linear 8-bit Adam, run as a control expected to do worse, did not do worse over its 300 steps.
 - **Muon reached a much lower loss per step:** 1.16 against 1.89–1.95 at step 1000, and it led from step 50 on.
 - **Muon also won at matched wall time,** though by less: 8-bit Muon at step 500 (74 min) was at 2.08, while 8-bit Adam at step 950 (71 min) was at 2.39. The step-1000 points are left out of this comparison because both families drop there: the last training files sit next to the held-out bytes.
+- **A higher learning rate did not help Adam.** To check that 3e-4 wasn't simply too low for Adam, 8-bit Adam was rerun at 1e-3 and 3e-3 with everything else the same ([`loss-curve-0.6b-lr.jsonl`](../results/train/loss-curve-0.6b-lr.jsonl), one run each):
+
+  | 8-bit Adam, held-out at step | lr 3e-4 | lr 1e-3 | lr 3e-3 | 8-bit Muon, lr 3e-4 |
+  |---|---|---|---|---|
+  | 100 | 3.302 | 3.471 | 3.582 | 2.894 |
+  | 500 | 2.665 | 2.919 | 3.491 | 2.083 |
+  | 950 | 2.390 | 2.651 | 3.372 | 1.757 |
+  | 1000 | 1.887 | 2.260 | 3.276 | 1.164 |
+
+  3e-4 was the best of the three for Adam, so Muon's lead isn't an artifact of a too-low Adam rate in this range. Rates below 3e-4, a warmup or a decay schedule were not tried, for either optimizer.
 - **Caveats:**
-  - One run each, one learning rate tuned for neither optimizer, and training from scratch rather than fine-tuning a pretrained model.
+  - One run each, no learning-rate schedule, Muon's rate not swept, and training from scratch rather than fine-tuning a pretrained model.
   - The GPU backward isn't run-to-run reproducible, and that matters early: two identical runs gave held-out 8.48 and 8.58 after step 1 (a third run of linear 8-bit gave 8.26). Late-run noise hasn't been measured.
   - So "Muon is better" holds here for this setup; it is not yet a general claim.
 
