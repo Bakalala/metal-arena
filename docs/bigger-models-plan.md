@@ -1,6 +1,6 @@
 # Bigger models on a 16 GB Mac: plan
 
-Status: Milestone A: 1.7B full fine-tune runs in RAM; 3B (Qwen3 architecture, Qwen2.5-3B dimensions) does not fit without swapping, with 8-bit or 4-bit Muon momentum (see "3B" below). The budget tables are paper arithmetic; measured rows are marked.
+Status: Milestone A: **a full fine-tune of a 3B model (Qwen3 architecture, Qwen2.5-3B dimensions) runs in RAM on the 16 GB M4, swap-free at 1k, 2k and 4k tokens**, with 4-bit Muon momentum after memory trim round 2 (see "3B" below; 8-bit Muon and 8-bit Adam still don't fit). The budget tables are paper arithmetic; measured rows are marked.
 Ground rules unchanged: measured numbers only, median of 3, honest failures, real-footprint + swap reported.
 
 ## Prerequisite: roofline baseline
@@ -86,6 +86,54 @@ Setup: [`arena/big_ft.py`](../arena/big_ft.py), a layer-wise backward that updat
 - **8k is swap-free on a repeat run** (the first run swapped 1.26 GB at the same footprint).
 - **16k still swaps** (2.4 and 2.9 GB) even though its footprint (9.03 GiB) is below where 8k ran clean, so footprint alone doesn't explain the paging there. Not solved.
 - The GPU backward isn't run-to-run reproducible (it wasn't before these changes either), so the GPU equivalence tests feed fixed gradients. Tests: [`tests/test_big_ft.py`](../tests/test_big_ft.py) (CPU) and [`tests/test_adam8_metal.py`](../tests/test_adam8_metal.py) (GPU); full suite 617 passed, 42 skipped.
+
+### Memory trim, round 2: the transient above static (2026-12-12)
+
+Before this, peak − static grew with model size: footprint − static was 1.06 GB at 0.6B / 2k and 1.69–1.74 GB at 1.7B / 4k (fused 8-bit Muon), and 3B with 4-bit Muon swapped before its first step. Goal: find where that came from and cut it without changing the math.
+
+**How it was traced.** `--mem-trace` now prints each phase to stderr right away, with a wall-clock stamp, flushed, so a killed run still says how far it got. It also traces model build and the first (warmup) step. `--trace-layers` adds a mark after every layer's forward, backward, gradient-norm sum and each matrix's update. All numbers below are measured unless marked as arithmetic.
+
+**The cause.** Within one `mx.eval`, MLX keeps every intermediate of the graph alive until the GPU command buffers that use it complete. So a phase's transient is about the sum of all its temporaries, not the largest one. Measured on the 3B MLP matrix (11008 × 2048 bf16, 45 MB), one Newton–Schulz step evaluated as one graph needed 667 MB above its inputs: 5 iterations' worth piled up. Evaluating each iteration on its own needed 160 MB and gave bitwise the same result. Three phases had transients like this (1.7B, 1k tokens, 4-bit Muon, static 4.52 GiB):
+
+| phase (1.7B, 1k) | peak before | what it was | peak after |
+|---|---|---|---|
+| forward | 4.69 GiB | saved layer inputs (0.11 GiB) | 4.69 GiB |
+| head | 5.28 GiB | the full tied head gradient dW [V, D] bf16 (0.58 GiB) | 4.70 GiB |
+| embedding rows (pass 1) | 5.34 GiB | dW held + chunk temporaries | 4.80 GiB |
+| layer loop: backward | 4.94 GiB | one layer's gradients (0.09 GiB) + recompute/vjp temporaries | 4.94 GiB (unchanged) |
+| layer loop: Muon update | **5.36 GiB** | the whole layer's update as one graph: +0.76 GiB above the gradients (7 matrices' momentum, Newton–Schulz iterations, old + new weights) | 4.81 GiB |
+| embedding (pass 2) | 4.53 GiB | | 4.53 GiB |
+| **step peak** | **5.36 GiB (static + 0.84)** | | **4.94 GiB (static + 0.42)** |
+
+The [V, D] head gradient is the same size at 1.7B and 3B (both have hidden 2048 and the 151,936 vocab). The Muon update graph grows with the layer's matrices, which is why the transient grew with model size.
+
+**Cuts** (all on by default; the same updates as before, checked bitwise in tests):
+1. **Muon updates one matrix at a time** (`Muon8bit.update_inplace`, used by the trainer for the Muon groups). Each weight is taken out of the module, its momentum step and Newton–Schulz run, and the old buffer is freed before the next matrix starts. Each gradient is released right after its own update. The group's gradient-norm sum is evaluated first, so it no longer holds the gradients. At 1.7B / 1k the layer-update peak went from 5.36 to 5.11 GiB.
+2. **Newton–Schulz evaluated per iteration** (normalize, 5 iterations, weight update as separate compiled pieces). The ops are the same, so the result is bitwise equal. Layer-update peak: 5.11 → 4.81 GiB.
+   - Done synchronously this cost 7–8% per step at 1.7B / 1k (27.6–27.7 vs 25.6–25.8 s), because the GPU idles while Python builds the next piece.
+   - So the pieces are submitted with `mx.async_eval` and waited for one piece later (`--muon-pipeline 1`, the default). At most two pieces' temporaries are in flight. Per 3B layer (microbenchmark, all 7 matrices): one graph 1,006 ms and 700–856 MB; synchronous pieces 1,054–1,056 ms and 270–286 MB; pipelined 1,021–1,031 ms and 413–447 MB. `--muon-pipeline 0` keeps the least-memory synchronous mode.
+3. **The tied head gradient by rows.** The head vjp now runs with W held constant, giving loss, dh and the final norm's gradient. dW is then computed one embedding-optimizer chunk (8,192 vocab rows) at a time, inside the embedding's pass-1 update, right before that chunk is updated (`cce_dev`'s new `dw_rows`; `LayerwiseTrainer(head_grad_rows=True)`, `--no-head-grad-rows` to turn it off). Each vocab row's dW is reduced over the tokens on its own, so the rows are bitwise those of the full dW. The full [V, D] dW (0.58 GiB) is never allocated. The gradient-norm sum uses the same row chunks and order, so the reported norm is unchanged too. Head 5.28 → 4.70 GiB, embedding rows 5.34 → 4.80 GiB.
+
+Tests (`tests/test_muon8.py`, `tests/test_muon8_metal.py`, `tests/test_cce_dev.py`):
+- `update_inplace` == `update` bitwise for int8 / int4 / fp32 momentum, with and without weight decay, pipeline 0 / 1 / 3. This holds on the CPU (Python path), on the GPU (fused kernel), and for the trainer's step on the CPU (weights, state, losses, grad norms).
+- `dw_rows` slices concatenate to the vjp's dW bitwise (bf16 / fp32, acc and tile kernels, gradient filtering on).
+- The embedding pass-1 update fed by `dw_rows` == fed the full dW, bitwise (fused and Python 8-bit Adam).
+- A trainer smoke test on the GPU: same first loss, and training tracks the full-dW path. The GPU backward isn't reproducible run to run, so exact equality is tested on the pieces.
+
+**Before / after** (interleaved in one session, one process per run, 3 timed steps each, median step; "off" = `--muon-inplace off --no-head-grad-rows`, the previous code paths; [`big-ft.jsonl`](../results/train/big-ft.jsonl)):
+
+| model, tokens, optimizer | off: step (s) · MLX peak · footprint | on: step (s) · MLX peak · footprint | change |
+|---|---|---|---|
+| 0.6B, 2,048, 4-bit Muon | 7.68 · 2.40 GiB · 2.67 GiB | 7.84 · 2.06 GiB · 2.32 GiB | peak −0.34 GiB, footprint −0.35 GiB, +2.1% time (1 pair) |
+| 1.7B, 1,024, 4-bit Muon | 25.78, 25.74 · 5.36 GiB · 5.73 GiB | 26.22, 26.18 · **4.94 GiB** · **5.21 GiB** | peak −0.42 GiB, footprint −0.52 GiB, **+1.7% time** |
+| 1.7B, 4,096, 4-bit Muon | 41.75, 41.63 · 5.80 GiB · 6.09–6.14 GiB | 41.98 · 5.80 GiB · 6.08 GiB | −0.01 GiB, +0.6% time (one "on" run; a second was killed, below) |
+| 1.7B, 4,096, 8-bit Muon | 41.74 · 6.50 GiB · 6.79 GiB | 42.28 · 6.49 GiB · 6.78 GiB | −0.01 GiB, +1.3% time (1 pair) |
+
+- **At 1k–2k the transient halved** (+0.84 → +0.42 GiB over static at 1.7B / 1k; +0.76 → +0.42 at 0.6B / 2k).
+- **At 4k nothing changed, because the layer backward is the largest phase there.** Its peak (5.80 GiB at 1.7B) is one layer's recompute + vjp temporaries + gradients + the saved inputs, which these cuts don't touch. The existing `--layer-vjp split`, `--mlp-chunk` and `--save-every` do.
+- **Speed: +0.6 to +2.1% per step** with the pipelined update. Synchronous pieces (`--muon-pipeline 0`): 27.61 s at 1.7B / 1k (+7%). The head-by-rows change cost nothing measurable: 27.65 / 27.66 s with it vs 27.71 / 27.58 s without, both synchronous, same session.
+- One "on" run at 1.7B / 4k was killed by the swap watchdog. System swap jumped 1,732 → 2,269 MB within one second during a timed step, while the process footprint was about 6 GiB. The identical run before it was clean. This is recorded in the jsonl and probably background paging; not confirmed. One 8-bit "on" run swapped 210 MB at a footprint below the "off" run's.
+- **What's left above static** (after the cuts, MLX peak − static): 0.42 GiB at 0.6B / 2k and 1.7B / 1k, 1.28 GiB at 1.7B / 4k, 0.57 GiB at 3B / 1k, 0.95 GiB at 3B / 2k. That is the saved layer inputs plus the layer backward. Measured per layer at 3B shapes (2-layer model, small vocab): the backward needs +0.41 / +0.66 / +1.15 GiB over its inputs at 1k / 2k / 4k. With `--layer-vjp split` that is +0.32 / +0.50 / +0.88, and with `--mlp-chunk 1024` added, +0.48 at 4k. Footprint − MLX peak is 0.26–0.34 GiB (runtime, kernels).
 
 ### Optimizer state: loss curves, and 8-bit Muon (2026-12-11/12)
 
@@ -193,7 +241,7 @@ Does 8-bit optimizer state change how training goes? And is Muon a better optimi
 - **4-bit Muon still beats Adam by a wide margin:** 1.28 vs 1.89 held-out at step 1000, and it leads Adam at every eval point.
 - Wall time: 126 min, about the same as fp32 Muon (128). The 8-bit curve's 147 min predates its fused kernel.
 
-### 3B (2026-12-12): does not fit without swapping
+### 3B (2026-12-12): fits with 4-bit Muon after memory trim round 2
 
 **The model.** Qwen3 has no 3B size, so `--config 3b` is **"3B (Qwen3 architecture, Qwen2.5-3B dimensions)"**: the Qwen3 block that big_ft already trains (q/k RMSNorm, no qkv bias), with Qwen2.5-3B's sizes (hidden 2048, 36 layers, MLP 11008, 16 query heads, 2 KV heads, head dim 128, vocab 151,936, tied embeddings). Random init, as for the 1.7B rows.
 - Parameters, counted from the shapes: **3,085,855,744**. That is 36 layers × 77,074,688, plus the 311,164,928-parameter tied embedding, plus the final norm.
@@ -226,7 +274,7 @@ For scale:
 | 8-bit Muon | 2,048–8,192 | not attempted (1k already swapped) | |
 | 8-bit Adam | 1,024 | not attempted (12.73 GB static by arithmetic, more than Muon's, which already swapped) | |
 
-- **A 3B full fine-tune does not fit in RAM on this 16 GB Mac with the current pieces.** Even 8-bit Muon at the shortest length pushed 1.36 GB to swap before its first step finished. No step finished, so there is no tok/s, MFU, MLX peak or footprint for 3B.
+- **With 8-bit Muon and the code of that day, a 3B full fine-tune did not fit in RAM on this 16 GB Mac.** Even 8-bit Muon at the shortest length pushed 1.36 GB to swap before its first step finished. No step finished, so there is no tok/s, MFU, MLX peak or footprint for 3B.
 - Some of that swap was other apps being paged out to make room: the Claude, ChatGPT and OneDrive apps were open, and their resident memory dropped after the run. It still wears the internal SSD, so by the rule here it counts as not fitting. The run was not repeated.
 - **For the record, the arithmetic was right about the totals:** 9.78 GB static for Muon, against a practical swap-free ceiling of about 10 GB in these runs. Activations at 1k are small (about 0.3 GB by arithmetic). The problem is the static state.
 - Ideas, none of them tested:
@@ -234,9 +282,9 @@ For scale:
   - Less optimizer state: 4-bit Muon momentum (−1.5 GB by arithmetic; tried below, still swaps), or the embedding's Adam state in 4-bit.
   - Streaming state from an external SSD, using Milestone B's machinery.
   - The long-sequence options (`--layer-vjp split`, `--mlp-chunk`, `--save-every`) only trim activation peaks, which are small at 1k, so they were not tried.
-- **Milestone A's 3B goal is open.** 1.7B is the largest full fine-tune that runs here in RAM.
+- **Milestone A's 3B goal was open at this point.** It was met after memory trim round 2 (below).
 
-**Retry with 4-bit Muon momentum** (2026-12-12; `--opt muon4`, same flags; [`big-ft.jsonl`](../results/train/big-ft.jsonl)).
+**Retry with 4-bit Muon momentum, before memory trim round 2** (2026-12-12; `--opt muon4`, same flags; [`big-ft.jsonl`](../results/train/big-ft.jsonl)).
 - Setup:
   - ChatGPT and OneDrive were quit first (Claude stayed open).
   - Static weights + optimizer state by arithmetic: **8.31 GB**, 1.47 GB less than with 8-bit Muon.
@@ -254,6 +302,28 @@ For scale:
   - The embedding's 0.66 GB of 8-bit Adam state: a factored second moment (Adafactor-style) would save ~0.33 GB by arithmetic, and 4-bit m with factored v ~0.5 GB. The embedding update path (split-embed row updates, in-place chunks) makes this more than a drop-in change.
   - A run after a reboot with nothing else open.
   - Streaming from an external SSD (Milestone B).
+
+**Retry after memory trim round 2** (2026-12-12; `--opt muon4`, the same flags plus the long-sequence options at 4k; all trim changes on by default; [`big-ft.jsonl`](../results/train/big-ft.jsonl)).
+- Setup: only Finder and Claude open (TokenTracker quit). The same watchdog (0.5 s polls, kill at +0.5 GB of used swap). Each run used `--mem-trace`, whose phase lines print with wall-clock stamps, so a killed run would have shown its phase.
+- Prediction before running (arithmetic plus measured transients, not a measurement): static 7.74 GiB, plus saved inputs, plus the per-layer backward measured at 3B shapes. That gave about 8.29 GiB MLX peak at 1k and 8.68 at 2k. At 4k it gave 9.45 GiB with default options (about 10.4 GB footprint, so not run) and about 8.4–8.6 GiB with `--layer-vjp split --mlp-chunk 1024 --save-every 4`.
+
+| tokens | options | result | step times (s) | median step | tok/s | MFU | MLX peak | footprint | swap |
+|---|---|---|---|---|---|---|---|---|---|
+| 1,024 | | **fits** | 48.55, 48.55, 48.56 | 48.55 s | 21 | 11.0% | 8.31 GiB | 8.62 GiB (9.26 GB) | 0 |
+| 2,048 | | **fits** | 56.61, 56.56, 56.57 | 56.57 s | 36 | 19.3% | 8.69 GiB | 8.95 GiB (9.61 GB) | 0 |
+| 4,096 | split vjp, MLP chunk 1024, save every 4 | **fits** (3 runs) | run medians 82.63, 82.62, 82.51 | **82.62 s** | **49.6** | **27.6%** | 8.44 GiB | 8.75–8.77 GiB (9.40–9.42 GB) | 0 |
+
+- **A full-parameter fine-tune of a 3B model now runs on the 16 GB M4 without swapping**, from 1k to 4k tokens per step, with 4-bit Muon momentum and the embedding on 8-bit Adam.
+  - Used swap never grew during any of the five runs (the watchdog's maximum equalled its starting value), and `vm_stat` swap-outs stayed at 0 over the timed steps.
+  - The 1k and 2k rows are one run each. The 4k row is the median of 3 runs: per-step times 82.51–82.76 s, MLX peak identical in all three.
+- **The prediction held:** 8.31 vs 8.29 GiB predicted at 1k, 8.69 vs 8.68 at 2k, 8.44 at 4k inside the 8.4–8.6 predicted.
+- **First step** (traced at 1k): build peaks at 6.91 GiB (the fp32 embedding init, 5.75 GiB of weights by then), and the first step's layer loop at 8.14 GiB. The optimizer state is allocated during that step.
+- **Throughput:** 49.6 tok/s at 4k (27.6% MFU), against 21 tok/s at 1k. The orthogonalization doesn't depend on tokens: 1.28e14 FLOPs per step by arithmetic, 35 s at the measured bf16 peak. So the longest length is the fastest, as at 1.7B. MFU counts model FLOPs only, without Newton–Schulz or the 4k run's extra recompute (`--save-every 4`, split vjp).
+- **Why the earlier attempt swapped** (inferred, not measured):
+  - The old code had a transient of about 0.8 GiB at 1.7B / 1k, and its biggest part (the layer update) grows with the layer's matrices (1.5× at 3B).
+  - The killed run's 14 s mark falls, by this trace's timings, in the first layers of the first backward (build ends at 3.8 s, the layer loop starts at 6.7 s).
+  - The old run didn't record its phase, so this is inferred from timing only.
+- Not tried: 8k (predicted footprint about 10 GB even with the long-sequence options), 8-bit Muon at 3B (static 9.78 GB by arithmetic), and a lower-memory embedding state (not needed for these lengths). There's no loss curve at 3B; these are speed and memory runs on random tokens.
 
 ## Milestone B: full fine-tune of 7B streamed from an EXTERNAL SSD (demo)
 Hard rule: all write traffic goes to an external Thunderbolt/USB4 NVMe. The internal SSD is never used

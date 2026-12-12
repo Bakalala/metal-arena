@@ -10,7 +10,7 @@ mx.set_default_device(mx.cpu)
 import mlx.nn as nn  # noqa: E402
 import mlx.optimizers as optim  # noqa: E402
 import pytest  # noqa: E402
-from mlx.utils import tree_flatten  # noqa: E402
+from mlx.utils import tree_flatten, tree_unflatten  # noqa: E402
 
 from arena.big_ft import TINY, LayerwiseTrainer, build_model, ce_loss  # noqa: E402
 from arena.muon8 import Muon8bit, newton_schulz5, ns_flops  # noqa: E402
@@ -333,3 +333,62 @@ def test_muon_state_arithmetic_matches_allocated(fmt, bits):
     x = mx.random.randint(0, V, (1, 9), key=mx.random.key(0))
     tr.step(x[:, :-1], x[:, 1:])
     assert tr.state_nbytes() == muon_state_arithmetic(cfgd, bits)["total"]
+
+
+# ---------------------------------------------------------------------------
+# update_inplace (one matrix at a time) == update (one graph per group)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("fmt", ["int8_linear", "int4_linear", "fp32"])
+@pytest.mark.parametrize("wd", [0.0, 0.1])
+@pytest.mark.parametrize("pipeline", [0, 1, 3])
+def test_update_inplace_equals_update(fmt, wd, pipeline):
+    """Muon8bit.update_inplace: weights and state bitwise equal to update() over 4 steps
+    (matrices of several shapes plus a vector, which goes to AdamW)."""
+    shapes = [(48, 32), (32, 80), (17, 9), (64,)]
+    mods = [Mats(shapes, seed=1) for _ in range(2)]
+    opts = [Muon8bit(1e-2, state_format=fmt, weight_decay=wd, pipeline=pipeline) for _ in range(2)]
+    mx.random.seed(5)
+    for _ in range(4):
+        g = {k: mx.random.normal(v.shape) for k, v in flat(mods[0].parameters()).items()}
+        opts[0].update(mods[0], tree_unflatten(list(g.items())))
+        opts[1].update_inplace(mods[1], tree_unflatten(list(g.items())))
+        mx.eval(mods[0].parameters(), mods[1].parameters(), opts[0].state, opts[1].state)
+    p0, p1 = flat(mods[0].parameters()), flat(mods[1].parameters())
+    for k in p0:
+        assert mx.array_equal(p0[k], p1[k]).item(), k
+    s0, s1 = flat(opts[0].state), flat(opts[1].state)
+    assert s0.keys() == s1.keys()
+    for k in s0:
+        assert mx.array_equal(s0[k], s1[k]).item(), k
+
+
+def test_update_inplace_rejects_partial_gradients():
+    m = Mats([(8, 8), (4, 8)])
+    g = {k: mx.zeros(v.shape) for k, v in list(flat(m.parameters()).items())[:1]}
+    with pytest.raises(ValueError):
+        Muon8bit(1e-2).update_inplace(m, tree_unflatten(list(g.items())))
+
+
+@pytest.mark.parametrize("fmt", ["int8_linear", "int4_linear"])
+def test_trainer_muon_inplace_equals_update(fmt):
+    """LayerwiseTrainer.step with muon_factory(inplace=True) (per-matrix updates, the norm
+    evaluated before each group's update) vs inplace=False: identical weights, optimizer
+    state, losses and grad norms over 3 steps (CPU: the backward is deterministic)."""
+    from arena.big_ft import muon_factory
+    out = {}
+    for inplace in (False, True):
+        model = build_model(TINY, mx.float32, seed=2)
+        tr = LayerwiseTrainer(model, muon_factory(3e-3, fmt, inplace=inplace), compile=True)
+        mx.random.seed(7)
+        logs = []
+        for _ in range(3):
+            x = mx.random.randint(0, V, (2, 17))
+            logs.append(tr.step(x[:, :-1], x[:, 1:]))
+        out[inplace] = (flat(model.parameters()), {k: flat(o.state) for k, o in tr.opts.items()}, logs)
+    (p0, s0, l0), (p1, s1, l1) = out[False], out[True]
+    assert l0 == l1
+    for k in p0:
+        assert mx.array_equal(p0[k], p1[k]).item(), k
+    for grp in s0:
+        for k in s0[grp]:
+            assert mx.array_equal(s0[grp][k], s1[grp][k]).item(), (grp, k)

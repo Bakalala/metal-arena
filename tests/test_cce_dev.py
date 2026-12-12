@@ -207,3 +207,113 @@ def test_rejects_bad_config():
         mx.grad(lambda W: make_cce(adw_wm=1, adw_wn=16, adw_tm=1, adw_tn=1)(h, W, t))(W)
     with pytest.raises(ValueError):
         make_cce(fwd_impl="fast")(h, W, t)
+
+
+@pytest.mark.parametrize("knobs", [{}, {"fwd_impl": "tile", "dh_impl": "tile", "dw_impl": "tile"},
+                                   {"dw_impl": "tile"}, {"filter_eps": 1e-3}])
+@pytest.mark.parametrize("dt", ["bfloat16", "float32"])
+@pytest.mark.parametrize("R", [64, 256, 1024])
+def test_dw_rows_equal_full_dW(knobs, dt, R):
+    """f.dw_rows over row slices (row0 multiple of 64, ragged last slice) concatenates to
+    the vjp's full dW bitwise; the vjp with W held constant gives the same loss and dh."""
+    from arena.cce_dev import make_cce
+
+    dt = getattr(mx, dt)
+    N, D, V = 300, 128, 4099
+    h, W, t = _inputs(N, D, V, dt, seed=3)
+    f = make_cce(**knobs)
+    (loss, lse), (dh, dW) = mx.vjp(lambda h, W: list(f.custom_function(h, W, t)[:2]), [h, W],
+                                   [mx.array(1.0, mx.float32), mx.zeros((N,), mx.float32)])
+    parts = [f.dw_rows(h, W[r:r + R], t, lse, r) for r in range(0, V, R)]
+    full = mx.concatenate(parts, axis=0)
+    mx.eval(full, dW)
+    assert full.dtype == dW.dtype and full.shape == dW.shape
+    assert mx.array_equal(full, dW).item()
+    # W closed over (not differentiated): same loss and dh
+    (loss2, _), (dh2,) = mx.vjp(lambda h: list(f.custom_function(h, W, t)[:2]), [h],
+                                [mx.array(1.0, mx.float32), mx.zeros((N,), mx.float32)])
+    assert mx.array_equal(loss, loss2).item() and mx.array_equal(dh, dh2).item()
+    # and the plain f's vjp gives the same dW
+    _, (dh3, dW3) = mx.vjp(lambda h, W: f(h, W, t), [h, W], [mx.array(1.0, mx.float32)])
+    assert mx.array_equal(dW3, dW).item() and mx.array_equal(dh3, dh).item()
+
+
+def test_dw_rows_rejects_unaligned_and_atomic():
+    from arena.cce_dev import make_cce
+
+    h, W, t = _inputs(64, 64, 1000, mx.bfloat16)
+    f = make_cce()
+    _, lse = f.custom_function(h, W, t)[:2]
+    with pytest.raises(ValueError):
+        f.dw_rows(h, W[10:100], t, lse, 10)
+    with pytest.raises(ValueError):
+        make_cce(bwd="atomic").dw_rows(h, W[:64], t, lse, 0)
+
+
+@pytest.mark.parametrize("fused", [True, False])
+def test_begin_rows_update_with_dw_rows_equals_full_dW(fused):
+    """big_ft: the tied embedding's pass-1 row update fed dW chunk by chunk through
+    dw_rows (the full dW never built) gives the same weight and 8-bit state, bitwise, as
+    feeding the vjp's full dW; and the held-back token rows of dW match too."""
+    import numpy as np_
+    from arena.big_ft import Adam8bit
+    from arena.cce_dev import make_cce
+    from mlx.utils import tree_flatten
+
+    N, D, V = 300, 128, 1000
+    h, W, t = _inputs(N, D, V, mx.bfloat16, seed=4)
+    f = make_cce()
+    (loss, lse), (dW,) = mx.vjp(lambda W: list(f.custom_function(h, W, t)[:2]), [W],
+                                [mx.array(1.0, mx.float32), mx.zeros((N,), mx.float32)])
+    mx.eval(dW, lse)
+    rows = np_.unique(np_.array(t)[:120]).astype(np_.int64)
+    out = []
+    for mode in ("full", "rows"):
+        emb = nn.Embedding(V, D)
+        emb.weight = mx.array(W)
+        mx.eval(emb.parameters())
+        opt = Adam8bit(1e-3, chunk_elems=256 * D, fused=fused)
+        assert opt.rows_ok(emb.weight.shape)
+        picked = []
+        if mode == "full":
+            opt.begin_rows_update(emb, dW, rows)
+            got_rows = dW[mx.array(rows)]
+        else:
+            def g(r0, R, W_rows):
+                gc = f.dw_rows(h, W_rows, t, lse, r0)
+                mx.eval(gc)
+                sel = rows[(rows >= r0) & (rows < r0 + R)] - r0
+                if sel.size:
+                    picked.append(gc[mx.array(sel)])
+                return gc
+            opt.begin_rows_update(emb, g, rows)
+            got_rows = mx.concatenate(picked, axis=0)
+        mx.eval(emb.parameters(), opt.state, got_rows)
+        out.append((emb.weight, dict(tree_flatten(opt.state)), got_rows))
+    (w0, s0, r0_), (w1, s1, r1_) = out
+    assert mx.array_equal(w0, w1).item()
+    assert mx.array_equal(r0_, r1_).item()
+    for k in s0:
+        if isinstance(s0[k], mx.array):
+            assert mx.array_equal(s0[k], s1[k]).item(), k
+
+
+def test_trainer_head_grad_rows_runs_and_tracks_full_dW():
+    """LayerwiseTrainer with cce_dev: head_grad_rows is used (tied, split_embed) and trains
+    like the full-dW path. (The GPU backward is not bitwise reproducible run to run, so the
+    exact equality is tested on the pieces above; here: same first loss, close afterwards.)"""
+    from arena.big_ft import TINY, LayerwiseTrainer, build_model, metal_cce_loss, muon_factory
+
+    cfg = dict(TINY, hidden_size=128, head_dim=32, vocab_size=2000)
+    logs = {}
+    for rows in (False, True):
+        model = build_model(cfg, mx.bfloat16, seed=1)
+        tr = LayerwiseTrainer(model, muon_factory(3e-3, "int4_linear"), loss_fn=metal_cce_loss("arena.cce_dev"),
+                              head_grad_rows=rows)
+        assert tr._head_rows_ok(tr._split_embed_opt()) is rows
+        mx.random.seed(3)
+        x = mx.random.randint(0, cfg["vocab_size"], (2, 65))
+        logs[rows] = [tr.step(x[:, :-1], x[:, 1:])["loss"] for _ in range(6)]
+    assert logs[True][0] == logs[False][0]
+    assert all(abs(a - b) < 2e-2 for a, b in zip(logs[True], logs[False]))
+    assert logs[True][-1] < 0.8 * logs[True][0]

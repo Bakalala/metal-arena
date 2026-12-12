@@ -1083,5 +1083,31 @@ def make_cce(head_grad=True, reduction="mean", **knobs):
     def f(h, W, targets):
         return cce(h, W, targets)[0]
 
+    def dw_rows(h, W_rows, targets, lse, row0, cot=1.0):
+        """Rows row0 .. row0 + len(W_rows) of the head gradient dW that this loss's vjp
+        returns for W (W_rows = W[row0 : row0 + R]), for loss cotangent `cot` (scalar for
+        reduction="mean", [N] for "none"), given the forward's lse (custom_function's
+        second output). Each vocab row's dW is reduced over the tokens on its own (the
+        same tiles when row0 is a multiple of 64, as every caller here uses), so the rows
+        are bitwise those of the full dW (tests/test_cce_dev.py); the full [V, D] dW never
+        has to exist (big_ft: the tied embedding is updated chunk by chunk)."""
+        if not head_grad:
+            raise ValueError("dw_rows needs head_grad=True")
+        cfg = cfg_for(h.dtype)
+        if cfg["bwd"] == "atomic":
+            raise ValueError("dw_rows: bwd='atomic' computes dh and dW in one kernel (not row-separable)")
+        if row0 % 64:
+            raise ValueError(f"dw_rows: row0 must be a multiple of 64 (got {row0})")
+        _check(h, W_rows, targets)
+        N = h.shape[0]
+        c = mx.array(cot, mx.float32) if not isinstance(cot, mx.array) else cot.astype(mx.float32)
+        rsc = mx.broadcast_to(c / N, (N,)) if reduction == "mean" else c
+        t = targets.astype(mx.int32) - row0
+        lse32, rsc32 = lse.astype(mx.float32), rsc.astype(mx.float32)
+        if cfg["dw_impl"] == "acc":
+            return _acc_dw(h, W_rows, t, lse32, rsc32, cfg)
+        return _dw_tile(h, W_rows, t, lse32, rsc32, cfg)
+
     f.custom_function = cce
+    f.dw_rows = dw_rows
     return f

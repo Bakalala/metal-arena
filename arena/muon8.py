@@ -62,6 +62,7 @@ import math
 
 import mlx.core as mx
 import mlx.optimizers as optim
+from mlx.utils import tree_flatten, tree_unflatten
 
 from arena.big_ft import _Codec
 
@@ -87,6 +88,31 @@ def unpack4(packed):
     return mx.where((nib & 8) > 0, -mag, mag)
 
 
+def _release(tree):
+    """Drop the array references held by a nested dict / list tree (in place)."""
+    items = tree.items() if isinstance(tree, dict) else enumerate(tree) if isinstance(tree, list) else ()
+    for k, v in list(items):
+        if isinstance(v, (dict, list)):
+            _release(v)
+        else:
+            tree[k] = None
+
+
+def _ns_pre_fn(X, eps=1e-7):
+    """newton_schulz5 before its loop: transpose to the wide orientation, normalize."""
+    if X.shape[-2] > X.shape[-1]:
+        X = X.T
+    return X / (mx.linalg.norm(X, keepdims=True) + eps)
+
+
+def _ns_iter_fn(X):
+    """One newton_schulz5 iteration (same ops and order)."""
+    a, b, c = NS_COEFFS
+    A = X @ X.T
+    B = mx.addmm(b * A, A, A, beta=1.0, alpha=c)
+    return mx.addmm(a * X, B, X, beta=1.0, alpha=1.0)
+
+
 def newton_schulz5(X, steps=5, eps=1e-7):
     """Same iteration, coefficients and op order as mlx.optimizers.Muon."""
     a, b, c = NS_COEFFS
@@ -110,7 +136,8 @@ def ns_flops(shape, steps=5):
 class Muon8bit(optim.Optimizer):
     def __init__(self, learning_rate, momentum=0.95, nesterov=True, ns_steps=5, weight_decay=0.0,
                  scale="match_adam", state_format="int8_linear", block=None, log_range=None,
-                 adam_betas=(0.9, 0.999), adam_eps=1e-8, compile=True, fused=None):
+                 adam_betas=(0.9, 0.999), adam_eps=1e-8, compile=True, fused=None, inplace=True,
+                 pipeline=1):
         super().__init__()
         if state_format not in FORMATS:
             raise ValueError(f"state_format {state_format!r}")
@@ -132,8 +159,15 @@ class Muon8bit(optim.Optimizer):
                 R = DEFAULT_LOG_RANGE[self.bits] if log_range is None else log_range
             self.codec = _Codec(True, block, R, bits=self.bits)
         self.fused = fused
+        self.inplace = inplace  # LayerwiseTrainer uses update_inplace only if this is set
+        self.pipeline = int(pipeline)  # update_inplace: pieces in flight beyond the current one
+        self.trace_hook = None  # update_inplace calls it with each parameter's key after its update
         self._muon = mx.compile(self._muon_fn) if compile else self._muon_fn
         self._ns_step = mx.compile(self._ns_step_fn) if compile else self._ns_step_fn
+        # the same arithmetic in pieces, evaluated one at a time by update_inplace
+        c = mx.compile if compile else (lambda f: f)
+        self._mom, self._ns_pre, self._ns_iter, self._ns_post = (
+            c(self._mom_fn), c(_ns_pre_fn), c(_ns_iter_fn), c(self._ns_post_fn))
 
     # -- state ---------------------------------------------------------------
     @staticmethod
@@ -187,6 +221,67 @@ class Muon8bit(optim.Optimizer):
         u = gf * (1 - mu) + m * mu if self.nesterov else m
         return self._ns_step_fn(p, u.astype(g.dtype), lr), m
 
+    def _mom_fn(self, g, m_prev):
+        """_muon_fn's momentum part alone: -> (Newton-Schulz input in g's dtype, new fp32 m)."""
+        mu = self.momentum
+        gf = g.astype(mx.float32)
+        m = mu * m_prev
+        m = m + (1 - mu) * gf
+        u = gf * (1 - mu) + m * mu if self.nesterov else m
+        return u.astype(g.dtype), m
+
+    def _ns_post_fn(self, p, X, lr):
+        """_ns_step_fn after the iteration: X = newton_schulz5's result before its final
+        transpose (shape of the wide orientation). -> new p."""
+        shape = p.shape
+        r, c = shape[0], math.prod(shape[1:])
+        O = X.T if r > c else X
+        step = lr.astype(X.dtype) * self._step_scale((r, c))
+        if self.weight_decay:
+            p = p * (1 - lr.astype(p.dtype) * self.weight_decay)
+        return p - step * O.reshape(shape)
+
+    def _ns_step_split(self, p, u, lr, flow=mx.eval):
+        """_ns_step evaluated piece by piece (normalize, each Newton-Schulz iteration, the
+        weight update), each piece handed to flow() (default: mx.eval): the same ops, so
+        the same result (tests), but only one or two iterations' temporaries exist at a
+        time. In one evaluation MLX keeps every intermediate of the graph until its
+        command buffers complete: measured on the 3B MLP matrix (11008 x 2048 bf16,
+        45 MB), 667 MB above the inputs for _ns_step vs 160 MB this way. Returns the new
+        p (handed to flow, not necessarily evaluated yet)."""
+        X = self._ns_pre(u.reshape(p.shape[0], -1))
+        flow(X)
+        for _ in range(self.ns_steps):
+            X = self._ns_iter(X)
+            flow(X)
+        out = self._ns_post(p, X, lr)
+        flow(out)
+        return out
+
+    def _matrix_update_split(self, gref, p, state, flow=mx.eval):
+        """apply_single for a matrix, evaluated in pieces through flow(): the momentum step
+        (fused kernel or the Python path) and the new state first, then the gradient is
+        dropped (gref: a one-element list holding the only other reference), then
+        _ns_step_split."""
+        lr = self.learning_rate
+        g = gref.pop()
+        if self._use_fused():
+            from arena.muon8_metal import muon4_momentum, muon8_momentum
+
+            fn = muon4_momentum if self.bits == 4 else muon8_momentum
+            u, state["mq"], state["ms"] = fn(
+                g, state["mq"], state["ms"], self.codec, mu=self.momentum, nesterov=self.nesterov)
+        else:
+            u, m = self._mom(g, self.decode_momentum(state, p.shape))
+            if self.codec is not None:
+                state["mq"], state["ms"] = self.encode_momentum(m)
+            else:
+                state["m"] = m.astype(state["m"].dtype)
+            del m
+        flow(u, *[v for v in state.values() if isinstance(v, mx.array)])
+        del g
+        return self._ns_step_split(p, u, lr, flow)
+
     def _ns_step_fn(self, p, u, lr):
         """p: parameter; u: Newton-Schulz input, parameter-shaped, in the gradient's dtype.
         -> new p."""
@@ -224,6 +319,72 @@ class Muon8bit(optim.Optimizer):
         v = b2 * st["v"] + (1 - b2) * mx.square(gf)
         st["m"], st["v"] = m, v
         return (pf - (c1 * m) / (mx.sqrt(v) * c2 + self.adam_eps)).astype(p.dtype)
+
+    def _state_at(self, key):
+        st = self.state
+        for part in key.split("."):
+            st = st[int(part)] if isinstance(st, (list, tuple)) else st[part]
+        return st
+
+    def update_inplace(self, module, gradients):
+        """Same result as update(module, gradients) (same per-parameter arithmetic, same
+        state, step counted once), but one parameter at a time: each is taken out of
+        `module`, updated and evaluated (with its state) before the next, so the old
+        weight's buffer is freed as soon as its new value exists and only one matrix's
+        momentum / Newton-Schulz temporaries are alive at a time. update() builds the
+        whole group's graph and evaluates it at once (measured at 1.7B / 1k: +0.76 GiB
+        above the layer's gradients during a layer's update; this: see big-ft.jsonl).
+        `gradients` must name every parameter of `module`; entries of a plain dict /
+        list tree are released (set to None) as they are used, so a caller that drops
+        its own references lets each gradient be freed right after its update."""
+        flat_g = tree_flatten(gradients)
+        if not self._initialized:
+            self.init(gradients)
+        for param, scheduler in self._schedulers.items():
+            self.state[param] = scheduler(self.step)
+        self.state["step"] = self.step + 1
+        params = dict(tree_flatten(module.parameters()))
+        if set(params) != {k for k, _ in flat_g}:
+            raise ValueError("update_inplace: gradients must cover exactly the module's parameters")
+        module.update(tree_unflatten([(k, mx.zeros((0,), params[k].dtype)) for k, _ in flat_g]))
+        _release(gradients)
+        mx.eval(self.state["step"], self.learning_rate)
+        # pieces are submitted with mx.async_eval and waited for `pipeline` pieces later:
+        # the GPU stays busy while Python builds the next piece, and at most pipeline + 1
+        # pieces' temporaries are in flight (0: wait for each piece)
+        pend = []
+
+        def flow(*arrs):
+            mx.async_eval(*arrs)
+            pend.append(arrs)
+            while len(pend) > self.pipeline:
+                mx.eval(*pend.pop(0))
+
+        def drain():
+            while pend:
+                mx.eval(*pend.pop(0))
+
+        new = []
+        for i in range(len(flat_g)):
+            k, g = flat_g[i]
+            flat_g[i] = None
+            p = params.pop(k)
+            st = self._state_at(k)
+            if self.is_matrix(p):
+                gref = [g]
+                del g
+                p = self._matrix_update_split(gref, p, st, flow)
+            else:
+                p = self.apply_single(g, p, st)
+                del g
+                flow(p, *[v for v in st.values() if isinstance(v, mx.array)])
+            new.append((k, p))
+            del p
+            if self.trace_hook is not None:
+                drain()
+                self.trace_hook(k)
+        drain()
+        module.update(tree_unflatten(new))
 
     def apply_single(self, gradient, parameter, state):
         lr = self.learning_rate

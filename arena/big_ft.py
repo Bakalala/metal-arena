@@ -19,9 +19,11 @@ Pieces (all MLX, built on mlx-lm's Qwen3 modules so arena's attention patch appl
 * On the GPU, Adam8bit's 8-bit tensors go through one fused Metal kernel per tensor
   (arena/adam8_metal.py), bitwise equal to the Python path; updates of big tensors
   write into the weight's own buffer (update_inplace).
-* Memory options of LayerwiseTrainer (all off except split_embed; see its docstring):
-  split_embed, layer_vjp="split", mlp_chunk, save_every. mem_trace records MLX memory
-  per phase (CLI: --mem-trace).
+* Memory options of LayerwiseTrainer (see its docstring): split_embed and head_grad_rows
+  (on: the tied head gradient is never held, nor built in full with cce_dev's dw_rows),
+  layer_vjp="split", mlp_chunk, save_every (off). Muon groups update one matrix at a
+  time (muon8.Muon8bit.update_inplace). mem_trace records MLX memory per phase (CLI:
+  --mem-trace, printed live with wall-clock stamps; --trace-layers for every layer).
 
   python -m arena.big_ft --config 1.7b --opt adam8 --seq 1024 --steps 5 --loss cce --attn ours
 
@@ -77,6 +79,29 @@ def configs():
     return {"tiny": TINY, "0.6b": QWEN3_0_6B, "1.7b": QWEN3_1_7B, "3b": QWEN3_ARCH_3B}
 
 
+_LIVE = {"on": False, "t0": None}
+
+
+def live_trace(phase, active=None, peak=None):
+    """If enabled (run_one --mem-trace): print one line to stderr right away, flushed, so a
+    run killed mid-step still says how far it got: wall clock (time.time(), to line up with
+    an external swap log), seconds since launch, phase, MLX active and peak (since the
+    previous peak reset) memory, and this process's physical footprint (current)."""
+    if not _LIVE["on"]:
+        return
+    import sys
+
+    from arena.harness import phys_footprint
+
+    fp = phys_footprint()
+    act = mx.get_active_memory() if active is None else active
+    pk = mx.get_peak_memory() if peak is None else peak
+    now = time.time()
+    t0 = _LIVE["t0"] or now
+    print(f"[mem] {now:.2f} +{now - t0:7.2f}s {phase:<24} active {act / 2**30:6.3f} GiB  peak {pk / 2**30:6.3f} GiB"
+          f"  footprint {(fp[0] / 2**30 if fp else float('nan')):6.3f} GiB", file=sys.stderr, flush=True)
+
+
 def build_model(config, dtype=mx.bfloat16, seed=0):
     """mlx-lm Qwen3 with `config`'s shapes, random init, cast to `dtype`.
     Evaluated one submodule at a time so the fp32 init never exists all at once."""
@@ -85,9 +110,13 @@ def build_model(config, dtype=mx.bfloat16, seed=0):
     mx.random.seed(seed)
     model = Model(ModelArgs(**config))
     model.set_dtype(dtype)
-    for layer in model.model.layers:
+    for i, layer in enumerate(model.model.layers):
         mx.eval(layer.parameters())
+        if i == 0:
+            live_trace("build: layer 0")
+    live_trace("build: layers")
     mx.eval(model.parameters())
+    live_trace("build: all (embedding)")
     return model
 
 
@@ -362,10 +391,14 @@ class _ChunkedAdam(optim.Optimizer):
         """Pass 1 for module.weight [V, D] with gradient g [V, D]: every row not in `rows`
         (sorted unique numpy ints) is updated; rows in `rows` keep weight and state. The
         step counter advances here (once, as in update). Overwrites the weight's buffer in
-        place (see update_inplace); g is only read."""
-        grads = {"weight": g}
+        place (see update_inplace); g is only read.
+        g may instead be a callable g(r0, R, W_rows) -> the gradient's rows r0 .. r0 + R
+        ([R, D], same dtype as a full g would have), called once per chunk, in order, with
+        W_rows = those rows of the weight BEFORE this update (chunks below r0 are already
+        updated). Then the full gradient never has to exist (LayerwiseTrainer: the tied
+        head gradient, computed chunk by chunk by the loss's dw_rows)."""
         if not self._initialized:
-            self.init(grads)
+            self.init({"weight": module.weight})
         for param, scheduler in self._schedulers.items():
             self.state[param] = scheduler(self.step)
         self.state["step"] = self.step + 1
@@ -378,12 +411,14 @@ class _ChunkedAdam(optim.Optimizer):
         pf = p.reshape(-1)
         mx.eval(pf)
         del p
-        gf = g.reshape(-1)
+        gf = None if callable(g) else g.reshape(-1)
         for i, (a, b) in enumerate(self._spans(V * D)):
             r0, R = a // D, (b - a) // D
             sel = rows[(rows >= r0) & (rows < r0 + R)] - r0
             st = self._chunk_state(state, i)
-            new_p, new_s = self._update_chunk(pf[a:b], gf[a:b], st, scalars, self._key(state))
+            gc = gf[a:b] if gf is not None else g(r0, R, pf[a:b].reshape(R, D)).reshape(-1)
+            new_p, new_s = self._update_chunk(pf[a:b], gc, st, scalars, self._key(state))
+            del gc
             if sel.size:  # put the held-back rows' old weight and state back
                 lr = mx.array(sel)
                 old_p = pf[a:b].reshape(R, D)[lr]
@@ -621,17 +656,21 @@ def _call_factory(make_optimizer, name):
     return make_optimizer(name) if nparams >= 1 else make_optimizer()
 
 
-def muon_factory(lr, state_format="int8_linear", adam=None, compile=True, fused=None):
+def muon_factory(lr, state_format="int8_linear", adam=None, compile=True, fused=None, inplace=True, pipeline=1):
     """(group name) -> optimizer: Muon8bit (arena/muon8.py) for the decoder layers and the
     final norm; `adam()` (default Adam8bit) for the embedding and an untied lm_head.
-    fused: Muon8bit's fused 8-bit momentum kernel (None = auto: on the GPU)."""
+    fused: Muon8bit's fused 8-bit momentum kernel (None = auto: on the GPU).
+    inplace: LayerwiseTrainer updates each Muon group one matrix at a time
+    (Muon8bit.update_inplace; same result, less memory); False = Optimizer.update.
+    pipeline: Muon8bit.pipeline (update_inplace: pieces in flight; 0 = least memory)."""
     from arena.muon8 import Muon8bit
     adam = adam or (lambda: Adam8bit(lr, compile=compile))
 
     def make(name):
         if name in ("model.embed_tokens", "lm_head"):
             return adam()
-        return Muon8bit(lr, state_format=state_format, compile=compile, fused=fused)
+        return Muon8bit(lr, state_format=state_format, compile=compile, fused=fused, inplace=inplace,
+                        pipeline=pipeline)
     return make
 
 
@@ -673,6 +712,12 @@ class LayerwiseTrainer:
         gradient; hold only the token rows of it and update those at the end with their
         full gradient (_ChunkedAdam.begin/finish_rows_update). Same update for every
         element; dW (V x D) is no longer held through the layer loop. step() only.
+    head_grad_rows: (with split_embed, and a loss_fn that has dw_rows, e.g. cce_dev) never
+        build the full head gradient: the head vjp gives loss, dh and the final norm's
+        gradient with W held constant, and dW is computed chunk by chunk (the embedding
+        optimizer's chunks) inside begin_rows_update, right before each chunk's update.
+        Same dW values (rows bitwise, tests), same updates; the [V, D] dW (0.58 GiB at
+        1.7B and 3B) is never allocated.
 
     Memory notes (measured, 1.7B, see results/train/big-ft.jsonl): our optimizers write
     the embedding update into the weight's own buffer (update_inplace), and big gradient
@@ -682,11 +727,11 @@ class LayerwiseTrainer:
 
     def __init__(self, model, make_optimizer=None, loss_fn=ce_loss, clip_norm=None, compile=True,
                  compile_head=False, save_dtype=None, split_embed=True, layer_vjp="whole", save_every=1,
-                 mlp_chunk=None):
+                 mlp_chunk=None, head_grad_rows=True):
         self.model, self.inner = model, model.model
         self.tied = bool(model.args.tie_word_embeddings)
         self.loss_fn, self.clip_norm, self.save_dtype = loss_fn, clip_norm, save_dtype
-        self.split_embed = split_embed
+        self.split_embed, self.head_grad_rows = split_embed, head_grad_rows
         if layer_vjp not in ("whole", "split"):
             raise ValueError(f"layer_vjp must be 'whole' or 'split' (got {layer_vjp!r})")
         if save_every < 1:
@@ -733,6 +778,7 @@ class LayerwiseTrainer:
         self._head = mx.compile(head) if compile_head else head
         self.sq_chunk = 1 << 24  # see _sumsq
         self.mem_trace = None  # set to a list to record per-phase MLX memory (see _mark)
+        self.trace_layers = False  # with mem_trace: also mark every layer (forward, backward, update)
 
     def _mark(self, phase):
         """If mem_trace is a list: append (phase, active bytes now, peak bytes since the
@@ -741,8 +787,9 @@ class LayerwiseTrainer:
         mx.synchronize, which the untraced step does not do)."""
         if self.mem_trace is not None:
             mx.synchronize()  # let deferred frees (command-buffer completion handlers) land
-            self.mem_trace.append((phase, mx.get_active_memory(), mx.get_peak_memory(),
-                                   time.perf_counter()))
+            act, pk = mx.get_active_memory(), mx.get_peak_memory()
+            self.mem_trace.append((phase, act, pk, time.perf_counter()))
+            live_trace(phase, act, pk)
             mx.reset_peak_memory()
 
     # --- pure functions of their array inputs (template module updated + restored) ---
@@ -861,6 +908,36 @@ class LayerwiseTrainer:
         (loss,), vjps = mx.vjp(f, [h] + list(norm_params) + [W], [mx.array(1.0, mx.float32)])
         return loss, vjps[0], vjps[1:1 + k], vjps[1 + k]
 
+    def _head_vjp_rows(self, h, norm_params, W, targets):
+        """_head_vjp with W held constant (no dW): -> (loss, dh, dnorm, hn [N, D], lse [N]),
+        for dW by rows later (loss_fn.dw_rows(hn, W[r0:r1], targets, lse, r0)). Same loss,
+        dh and dnorm as _head_vjp (the loss's vjp computes dh the same way either way)."""
+        norm, k = self.inner.norm, len(norm_params)
+        cf = self.loss_fn.custom_function
+        t = targets.reshape(-1)
+
+        def f(h, *rest):
+            def run():
+                hn = norm(h)
+                outs = cf(hn.reshape(-1, hn.shape[-1]), W, t)
+                return [outs[0].astype(mx.float32), outs[1]]
+
+            return self._with_params(norm, self._norm_keys, list(rest), run)
+
+        N = t.size
+        (loss, lse), vjps = mx.vjp(f, [h] + list(norm_params),
+                                   [mx.array(1.0, mx.float32), mx.zeros((N,), mx.float32)])
+        hn = self._with_params(norm, self._norm_keys, list(norm_params), lambda: norm(h))
+        return loss, vjps[0], vjps[1:1 + k], hn.reshape(N, -1), lse
+
+    def _head_rows_ok(self, split_opt):
+        """Can the head gradient be computed by rows for this step (head_grad_rows)?"""
+        if not (self.head_grad_rows and split_opt is not None and hasattr(self.loss_fn, "dw_rows")
+                and hasattr(self.loss_fn, "custom_function")):
+            return False
+        V, D = self.inner.embed_tokens.weight.shape
+        return all((a // D) % 64 == 0 for a, _ in split_opt._spans(V * D))
+
     def _sumsq(self, g):
         """sum(g^2) in fp32. A tensor over sq_chunk elements (the embedding) is summed in
         evaluated chunks: one fp32 copy of the 311M-element 1.7B embedding gradient is
@@ -877,6 +954,12 @@ class LayerwiseTrainer:
             acc = acc + mx.square(gf[a:a + self.sq_chunk].astype(mx.float32)).sum()
             mx.eval(acc)
         return acc
+
+    def _per_param(self, name):
+        """Does group `name`'s optimizer update one parameter at a time (Muon8bit.update_inplace)?"""
+        opt = (self.opts or {}).get(name)
+        return getattr(opt, "inplace", False) and hasattr(opt, "update_inplace") and \
+            not isinstance(opt, _ChunkedAdam)
 
     @staticmethod
     def _flat(module):
@@ -919,30 +1002,83 @@ class LayerwiseTrainer:
             saved.append(None if i % k else h if self.save_dtype is None else h.astype(self.save_dtype))
             h = self._fwd(self._flat(layer), h)
             mx.eval(h)
+            if self.trace_layers:
+                self._mark(f"fwd L{i}")
         self._mark("forward")
 
         head_W = inner.embed_tokens.weight if self.tied else self.model.lm_head.weight
-        loss, dh, dnorm, dW = self._head(h, self._flat(inner.norm), head_W, targets)
+        rows_mode = self._head_rows_ok(split_opt)
+        if rows_mode:
+            loss, dh, dnorm, hn, lse = self._head_vjp_rows(h, self._flat(inner.norm), head_W, targets)
+            dW = None
+        else:
+            loss, dh, dnorm, dW = self._head(h, self._flat(inner.norm), head_W, targets)
         del h
         sq = mx.array(0.0, mx.float32)
 
         def finish(name, keys_or_tree, grads=None):
             nonlocal sq
             tree = keys_or_tree if grads is None else tree_unflatten(list(zip(keys_or_tree, grads)))
+            if grads is not None:
+                grads.clear()  # `tree` holds them now: an in-place update can free each after use
             leaves = [g for _, g in tree_flatten(tree)]
             gsq = sum((self._sumsq(g) for g in leaves), mx.array(0.0))
+            del leaves
             sq = sq + gsq
             if self.clip_norm is not None:
                 scale = mx.minimum(1.0, self.clip_norm / (mx.sqrt(gsq) + 1e-6))
                 tree = tree_unflatten([(k, (g * scale).astype(g.dtype)) for k, g in tree_flatten(tree)])
+            elif self._per_param(name):
+                mx.eval(sq)  # so the norm's graph no longer holds the gradients
+                tracing = self.trace_layers and self.mem_trace is not None
+                if tracing:
+                    self._mark(f"sq {name}")
+                # (the hook drains the update pipeline per matrix: set only while tracing)
+                self.opts[name].trace_hook = (lambda k: self._mark(f"upd {name} {k}")) if tracing else None
             return apply(name, self.groups[name], tree)
 
         # one eval for the whole head backward (so its intermediates are freed together);
         # tied: dW is then held until the embedding-lookup gradient is known
-        mx.eval(loss, dh, dnorm, dW, finish("model.norm", self._norm_keys, dnorm), sq)
+        mx.eval(loss, dh, dnorm, dW, finish("model.norm", self._norm_keys, dnorm), sq,
+                *((hn, lse) if rows_mode else ()))
         del head_W, dnorm  # nothing here may keep the old weights alive (update_inplace)
         self._mark("head")
-        if not self.tied:
+        if rows_mode:
+            # dW chunk by chunk inside the embedding update (never the full [V, D])
+            ids_np = np.array(inputs.reshape(-1)).astype(np.int64)
+            rows = np.unique(ids_np)
+            V, D = inner.embed_tokens.weight.shape
+            keep = np.ones((V, 1), np.float32)
+            keep[rows] = 0
+            keep = mx.array(keep)
+            Rs = max(1, (self.sq_chunk or V * D) // D)
+            t_flat = targets.reshape(-1)
+            acc, picked = mx.array(0.0, mx.float32), []
+
+            def g_rows(r0, R, W_rows):
+                nonlocal acc
+                g = self.loss_fn.dw_rows(hn, W_rows, t_flat, lse, r0)
+                mx.eval(g)
+                # sum of squares over the rows the lookup can't touch, in the same row
+                # chunks and order as _sumsq_rows_except when the optimizer's chunk is a
+                # multiple of them (1.7B, 3B: both 8192 rows); else the reported norm may
+                # differ in its last bits (the updates don't depend on it)
+                for r in range(r0, r0 + R, Rs):
+                    e = min(r + Rs, r0 + R)
+                    acc = acc + (mx.square(g[r - r0:e - r0].astype(mx.float32)) * keep[r:e]).sum()
+                sel = rows[(rows >= r0) & (rows < r0 + R)] - r0
+                if sel.size:
+                    picked.append(g[mx.array(sel)])
+                mx.eval(acc, picked)
+                return g
+
+            split_opt.begin_rows_update(inner.embed_tokens, g_rows, rows)
+            sq = sq + acc
+            dW_rows = picked[0] if len(picked) == 1 else mx.concatenate(picked, axis=0)
+            mx.eval(dW_rows, sq)
+            del picked, hn, lse, keep
+            self._mark("embed_rows")
+        elif not self.tied:
             mx.eval(finish("lm_head", {"weight": dW}), sq)
             dW = None
         elif split_opt is not None:
@@ -977,10 +1113,14 @@ class LayerwiseTrainer:
             # temporaries are freed before the update's are made
             dx, grads = self._layer_backward(self._flat(inner.layers[i]), x, dh)
             del x
+            if self.trace_layers:
+                self._mark(f"bwd L{i}")
             out = finish(name, self._keys, grads)
             del grads
             mx.eval(dx, out, sq)
             dh = dx
+            if self.trace_layers:
+                self._mark(f"upd L{i}")
         self._mark("layers")
 
         ids = inputs.reshape(-1)
@@ -1015,7 +1155,7 @@ class LayerwiseTrainer:
 
         def apply(name, module, grads):
             opt = self.opts[name]
-            if hasattr(opt, "update_inplace"):  # ours: overwrites the old weight's buffer
+            if hasattr(opt, "update_inplace") and getattr(opt, "inplace", True):  # ours: frees / overwrites the old weights
                 opt.update_inplace(module, grads)
             else:
                 opt.update(module, grads)
@@ -1115,7 +1255,15 @@ def memory_arithmetic(cfg, B=1, T=1024, param_bytes=2, block=64, min_8bit_size=4
 # CLI: measure a real step (mirrors arena/train_step.py's JSON line)
 # ---------------------------------------------------------------------------
 
+def _trace_rows(rec):
+    return [dict(phase=ph, active_bytes=act, phase_peak_bytes=pk, seconds=t - rec[i - 1][3] if i else 0.0)
+            for i, (ph, act, pk, t) in enumerate(rec)]
+
+
 def run_one(a):
+    if a.mem_trace:
+        _LIVE["on"], _LIVE["t0"] = True, time.time()
+        live_trace("launch")
     if a.cpu:
         mx.set_default_device(mx.cpu)
     else:
@@ -1130,6 +1278,7 @@ def run_one(a):
         use_our_attention(a.attn_config, a.attn_module)
     cfg = configs()[a.config]
     model = build_model(cfg, getattr(mx, a.dtype))
+    live_trace("model built")
     n_params = sum(v.size for _, v in tree_flatten(model.parameters()))
     loss_fn = {"ce": ce_loss, "cce": lambda: metal_cce_loss("arena.cce"),
                "cce_dev": lambda: metal_cce_loss("arena.cce_dev")}[a.loss]
@@ -1139,15 +1288,16 @@ def run_one(a):
                                   fused={"auto": None, "on": True, "off": False}[a.fused]),
         "adam_bf16": lambda: AdamTyped(a.lr, state_dtype=mx.bfloat16, compile=a.compile),
         "adam_fp32": lambda: AdamTyped(a.lr, state_dtype=mx.float32, compile=a.compile),
-        "muon8": muon_factory(a.lr, "int8_linear", compile=a.compile,
-                              fused={"auto": None, "on": True, "off": False}[a.muon_fused]),
-        "muon4": muon_factory(a.lr, "int4_linear", compile=a.compile,
-                              fused={"auto": None, "on": True, "off": False}[a.muon_fused]),
-        "muon_fp32": muon_factory(a.lr, "fp32", compile=a.compile),
+        "muon8": muon_factory(a.lr, "int8_linear", compile=a.compile, inplace=a.muon_inplace == "on",
+                              pipeline=a.muon_pipeline, fused={"auto": None, "on": True, "off": False}[a.muon_fused]),
+        "muon4": muon_factory(a.lr, "int4_linear", compile=a.compile, inplace=a.muon_inplace == "on",
+                              pipeline=a.muon_pipeline, fused={"auto": None, "on": True, "off": False}[a.muon_fused]),
+        "muon_fp32": muon_factory(a.lr, "fp32", compile=a.compile, inplace=a.muon_inplace == "on",
+                                  pipeline=a.muon_pipeline),
     }[a.opt]
     trainer = LayerwiseTrainer(model, make_opt, loss_fn=loss_fn, clip_norm=a.clip_norm, compile=a.compile,
                                split_embed=a.split_embed, layer_vjp=a.layer_vjp, save_every=a.save_every,
-                               mlp_chunk=a.mlp_chunk)
+                               mlp_chunk=a.mlp_chunk, head_grad_rows=a.head_grad_rows)
     B, T = a.batch, a.seq
     batch = mx.random.randint(0, cfg["vocab_size"], (B, T + 1))
     mx.eval(batch)
@@ -1155,9 +1305,17 @@ def run_one(a):
 
     from arena.harness import phys_footprint, swapped_out_bytes
 
+    live_trace("trainer + batch ready")
+    trainer.trace_layers = a.trace_layers
+    warm_trace = None
     t0 = time.perf_counter()
-    for _ in range(a.warmup):
+    for w in range(a.warmup):
+        if a.mem_trace and w == 0:  # the first step (compiles, optimizer-state init) is traced too
+            trainer.mem_trace = []
         first = trainer.step(inputs, targets)
+        if trainer.mem_trace is not None:
+            warm_trace, trainer.mem_trace = _trace_rows(trainer.mem_trace), None
+            live_trace("first step done")
     warm_s = time.perf_counter() - t0
     mx.clear_cache()
     static = mx.get_active_memory()
@@ -1175,15 +1333,15 @@ def run_one(a):
     footprint = (phys_footprint() or (None, None))[1]
     trace = None
     if a.mem_trace:  # one extra, untimed step with per-phase marks (they reset the peak)
+        live_trace(f"timed steps done ({statistics.median(times):.2f} s median)" if times else "no timed steps")
         trainer.mem_trace = []
         trainer.step(inputs, targets)
         rec, trainer.mem_trace = trainer.mem_trace, None
-        trace = [dict(phase=ph, active_bytes=act, phase_peak_bytes=pk, seconds=t - rec[i - 1][3] if i else 0.0)
-                 for i, (ph, act, pk, t) in enumerate(rec)]
+        trace = _trace_rows(rec)
     return dict(
         config=a.config, opt=a.opt, loss_impl=a.loss, attn=a.attn, seq=T, batch=B, dtype=a.dtype,
         compile=a.compile, stochastic=a.stochastic, clip_norm=a.clip_norm, params=n_params,
-        fused=a.fused, muon_fused=a.muon_fused, split_embed=a.split_embed, layer_vjp=a.layer_vjp, save_every=a.save_every,
+        fused=a.fused, muon_fused=a.muon_fused, muon_inplace=a.muon_inplace, muon_pipeline=a.muon_pipeline, head_grad_rows=a.head_grad_rows, split_embed=a.split_embed, layer_vjp=a.layer_vjp, save_every=a.save_every,
         mlp_chunk=a.mlp_chunk,
         step_s_median=med, step_s_all=times, tokens_per_s=(B * T / med) if med else None,
         peak_bytes=peak, static_bytes=static, warmup_s=warm_s,
@@ -1192,7 +1350,7 @@ def run_one(a):
         grad_norm_last=last and last["grad_norm"], swapped_out_bytes=swapped,
         footprint_peak_bytes=footprint,
         arithmetic=memory_arithmetic(cfg, B, T, param_bytes=mx.zeros((), getattr(mx, a.dtype)).itemsize),
-        mem_trace=trace,
+        mem_trace=trace, mem_trace_first_step=warm_trace,
         status="ok",
     )
 
@@ -1216,10 +1374,17 @@ def main():
     p.add_argument("--no-compile", dest="compile", action="store_false")
     p.add_argument("--no-split-embed", dest="split_embed", action="store_false",
                    help="update the tied embedding in one pass at the end (holds dW through the layers)")
+    p.add_argument("--no-head-grad-rows", dest="head_grad_rows", action="store_false",
+                   help="build the full tied head gradient dW (default: chunk by chunk inside the "
+                        "embedding update, with --loss cce_dev)")
     p.add_argument("--fused", default="auto", choices=["auto", "on", "off"],
                    help="8-bit Adam via the fused Metal kernel (auto: on the GPU)")
     p.add_argument("--muon-fused", default="auto", choices=["auto", "on", "off"],
                    help="--opt muon8/muon4: 8-/4-bit momentum via the fused Metal kernel (auto: on the GPU)")
+    p.add_argument("--muon-inplace", default="on", choices=["on", "off"],
+                   help="--opt muon*: update a layer one matrix at a time (on, less memory) or as one graph (off)")
+    p.add_argument("--muon-pipeline", type=int, default=1,
+                   help="with --muon-inplace on: update pieces in flight beyond the current one (0: least memory)")
     p.add_argument("--layer-vjp", default="whole", choices=["whole", "split"],
                    help="split: attention and MLP halves differentiated separately (less memory)")
     p.add_argument("--mlp-chunk", type=int, default=None,
@@ -1227,7 +1392,11 @@ def main():
     p.add_argument("--save-every", type=int, default=1,
                    help="keep every k-th layer input, recompute the rest in the backward")
     p.add_argument("--mem-trace", action="store_true",
-                   help="record per-phase MLX memory of the last timed step (adds syncs)")
+                   help="record per-phase MLX memory of the first (warmup) step and of one extra step after "
+                        "the timed ones (adds syncs; the timed steps are not marked); each mark is also "
+                        "printed to stderr at once, with a wall-clock stamp, as are model build marks")
+    p.add_argument("--trace-layers", action="store_true",
+                   help="with --mem-trace: also mark every layer's forward, backward and update")
     p.add_argument("--cache-limit-mb", type=float, default=None)
     p.add_argument("--cpu", action="store_true", help="run on the CPU (smoke tests)")
     p.add_argument("--arithmetic", action="store_true", help="print memory arithmetic and exit")

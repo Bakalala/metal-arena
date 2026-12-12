@@ -5,7 +5,7 @@ codes and scales, and the weights after several steps; and the trainer
 import mlx.core as mx
 import mlx.nn as nn
 import pytest
-from mlx.utils import tree_flatten
+from mlx.utils import tree_flatten, tree_unflatten
 
 if not mx.metal.is_available():
     pytest.skip("needs a Metal GPU (custom Metal kernel)", allow_module_level=True)
@@ -301,3 +301,43 @@ def test_trainer_muon4_fused_equals_python():
     for grp in s_py:
         for k in s_py[grp]:
             assert mx.array_equal(s_py[grp][k], s_k[grp][k]).item(), (grp, k)
+
+
+@pytest.mark.parametrize("fmt", ["int8_linear", "int4_linear"])
+@pytest.mark.parametrize("pipeline", [0, 1])
+def test_trainer_update_inplace_equals_update_gpu(fmt, pipeline):
+    """The trainer's Muon groups on the GPU (fused momentum kernel): update_inplace (one
+    matrix at a time) vs update (one graph), 3 steps of the same precomputed gradients:
+    weights and states bitwise equal."""
+    grads = []
+    tr = LayerwiseTrainer(_model(), compile=True)
+    mx.random.seed(4)
+    for _ in range(3):
+        x = mx.random.randint(0, TINY["vocab_size"], (2, 33))
+        _, g = tr.value_and_grad(x[:, :-1], x[:, 1:])
+        mx.eval(g)
+        grads.append(g)
+    out = {}
+    for inplace in (False, True):
+        model = _model()
+        tr = LayerwiseTrainer(model, muon_factory(1e-3, fmt, inplace=inplace, pipeline=pipeline), compile=True)
+        for g in grads:
+            for name, mod in tr.groups.items():
+                sub = g
+                for part in name.split("."):
+                    sub = sub[int(part)] if part.isdigit() else sub[part]
+                opt = tr.opts[name]
+                if inplace and isinstance(opt, Muon8bit):
+                    assert opt._use_fused()
+                    opt.update_inplace(mod, tree_unflatten(tree_flatten(sub)))
+                else:
+                    opt.update(mod, sub)
+                mx.eval(mod.parameters(), opt.state)
+        out[inplace] = (dict(tree_flatten(model.parameters())),
+                        {k: dict(tree_flatten(o.state)) for k, o in tr.opts.items()})
+    (p0, s0), (p1, s1) = out[False], out[True]
+    for k in p0:
+        assert mx.array_equal(p0[k], p1[k]).item(), k
+    for grp in s0:
+        for k in s0[grp]:
+            assert mx.array_equal(s0[grp][k], s1[grp][k]).item(), (grp, k)
