@@ -353,32 +353,171 @@ The external drive (Samsung T9, exFAT) is currently linked at USB 2.0, so nothin
   with the decoder layers streamed). Every store path goes through `require_external_disk`; there is no
   CLI bypass. Unit tests use a Python-only override confined to the temp directory and capped at 16 MiB.
 - Per layer: `layerNNN.w` (weights, model dtype) and `layerNNN.o` (optimizer state: 8-bit Adam codes +
-  fp32 scales, or Muon8bit's state). Embedding, final norm (and an untied head) stay in RAM and are
-  written each step. Forward reads layer i, computes, drops it (layer inputs kept); backward rereads
-  layer i + its state, recomputes, updates and writes both back. The last layer's weights are kept
-  from the forward, so a step reads 2L − 1 weight shards and L state shards, and writes 2L + 4 shards
-  plus a manifest.
+  fp32 scales, or Muon8bit's 8-bit or 4-bit momentum). Embedding, final norm (and an untied head) stay in
+  RAM and are written each step. Forward reads layer i, computes, drops it (layer inputs kept); backward
+  rereads layer i + its state, recomputes, updates and writes both back. The last layer's weights are
+  kept from the forward, so a step reads 2L − 1 weight shards and L state shards, and writes 2L + 4
+  shards (2L + 6 untied) plus a manifest.
 - Crash safety: A/B slots per step plus a manifest per slot, so a step either commits or leaves the
   previous step intact. Each file is written to a temp file, synced, then renamed. The old
   uncommitted file is unlinked first, because exFAT does not promise atomic rename-over. Default
   sync is F_FULLFSYNC (also `fsync` and `none`). CRC32 per shard is checked against the manifest.
   F_NOCACHE is set on every read and write descriptor.
 - Overlap: one reader thread works ahead along the step's read schedule (default 2 files, i.e. one
-  layer's weights + state). One writer thread takes write-backs, with up to 2 layers queued.
-  Per-step counters: compute, read stall, write stall, host copies, worker busy/fsync time, and bytes
-  and files read and written.
-- `tests/test_stream_ft.py` (CPU, TINY, 3 steps): streamed == in-RAM LayerwiseTrainer **bitwise** (weights,
-  optimizer state, loss, grad norm) for tied/untied, 8-bit Adam (incl. stochastic rounding), fp32 Adam,
-  Muon8bit, split vjp + MLP chunking + clipping, prefetch 0/2/5. Also covered: refusal of internal
-  paths, an interrupted write (the committed step stays byte-identical and the retry gives the same
-  result), leftovers from a killed writer, a torn manifest (falls back one step), a corrupted shard
-  (detected), and resume. One tiny test runs on the T9 when it is mounted.
-- On the T9 so far: only the TINY config through the CLI (CPU: init, 2 steps, then 1 resumed step).
-  That wrote 1,733,402 bytes over init + 2 steps, ~712 KB per step. The 0.6B smoke run was skipped
-  because another GPU job (a 0.6B loss curve) was running.
-- Not done yet: speed measurements (needs the USB4/TB cable), gradient accumulation inside the layer
-  loop, save_every > 1, zero-copy reads straight into MLX buffers (reads copy numpy -> MLX once), a
-  lock against two processes training one store, and the 7B config.
+  layer's weights + state). One writer thread takes write-backs, with up to 2 layers queued
+  (`--max-pending-writes`).
+- **Gradient accumulation inside the layer loop** (`--accum K`, `StreamTrainer(accum=K)`): the batch is
+  split into K micro-batches. Each layer is read once per step and run on all K; the backward sums the
+  K gradients in fp32 (`--accum-dtype`), scales by 1/K, then updates and writes the layer once. A step's
+  I/O is the same for any K (tested), the tokens per step are K times larger, and the per-layer
+  temporaries stay at one micro-batch's size. The saved layer inputs grow with the tokens, and K > 1
+  holds one layer's fp32 gradient sum plus the head's ([V, D]) and the step's embedding rows. `--accum 1`
+  is exactly the old step.
+- **Direct reads into MLX memory**: once the store object knows a shard's layout (it wrote it, or read
+  it once), the main thread allocates one `mx.empty` array per tensor and the reader thread fills those
+  buffers through their numpy views with one scatter `preadv`. The reader makes no MLX calls; there is no
+  numpy → MLX copy and no extra buffer. The data CRC is computed over the same buffers. Only the first
+  read of each shard after a store is opened uses the old copy path (the forward of the first resumed
+  step), and `--no-direct-read` forces it. `files_read_direct` counts the direct reads.
+- **Store lock**: an open store holds an exclusive `flock` on `<store>/store.lock`, with the holder's pid in
+  it. A second trainer, in this or another process, gets `StoreLocked`. Checked on the T9 (exFAT): a second
+  process gets EWOULDBLOCK. The kernel drops the lock when the process exits, so a crash leaves no stale
+  lock. `lock=False` opens a store read-only for inspection.
+- **Muon 4-bit** (`--opt muon4`): the state is a tree of arrays (packed uint8 codes + fp32 scales), so it
+  streams like any other optimizer state. It is bitwise equal to the in-RAM trainer (tied and untied).
+- **Per step** (stderr line + JSON): step time split into compute, read stall, write stall and host
+  copies; worker busy and fsync time; bytes and files read and written; tokens; model FLOPs; **MFU**
+  (`arena/mfu.py`: against the measured bf16 peak, 3.65 TFLOP/s; meaningless with `--cpu`); read and
+  write MB/s; and **projected TB written per day** at that step time.
+- `--config 7b`: Qwen3 architecture with Qwen2.5-7B's dimensions, defined in `stream_ft.py` (see below).
+  `--arith` prints the arithmetic tables below for any config, with no store and no GPU.
+- `tests/test_stream_ft.py` (CPU, TINY, 36 tests):
+  - **Bitwise** equal to the in-RAM LayerwiseTrainer (weights, optimizer state, loss, grad norm) over 3 steps
+    for: tied/untied, 8-bit Adam (incl. stochastic rounding), fp32 Adam, Muon 8-bit, Muon 4-bit (tied and
+    untied), split vjp + MLP chunking + clipping, prefetch 0/2/5, and direct vs copy reads.
+  - Accumulation, **bitwise**: `accum=2` over two copies of a batch equals one in-RAM step on that batch.
+    Each micro-batch's gradient is exactly g, and g + g and the ½ scale are exact in fp32, so a missing,
+    doubled or mis-paired micro-batch, a wrong scale or a wrong embedding row would show as a bit
+    difference. Covered: tied 8-bit Adam with the split embedding update, untied 8-bit Adam, untied fp32
+    Adam with split vjp + MLP chunks + clipping, Muon 8-bit, Muon 4-bit.
+  - Accumulation, **tolerance**: `accum=K` over K different micro-batches equals one in-RAM step on the whole
+    batch (same mean loss over all tokens) up to fp32 rounding, since the sums run in a different order.
+    Covered: SGD at K = 2 and 4, including tied without the split embedding, where weights are within 1e-5
+    relative, so this compares the gradients. Also fp32 Adam with eps = 1e-4 at K = 2 and 3 (split vjp),
+    where weights are within 0.1% of one step (lr). At Adam's default eps = 1e-8, a rounding-size gradient
+    difference at g ≈ 0 moves a few weights by ~5% of a step, which is expected Adam behaviour rather
+    than a bug.
+  - Also covered: the same files and bytes per step for accum 1 and 4; the store lock (same process,
+    another process, released on close, read-only refuses writes); a direct-read round trip for every
+    dtype (incl. 0-d, empty, bool) and corruption detected on that path; refusal of internal paths; an
+    interrupted write (the committed step stays byte-identical and the retry gives the same result);
+    leftovers from a killed writer; a torn manifest (falls back one step); a corrupted shard; resume;
+    the 7B parameter count; the arithmetic's bytes per step against a real TINY step (read bytes
+    exact); and the bench script's link-speed parsing. One tiny test runs on the T9 when it is mounted.
+- Full suite on the CPU (Metal-kernel tests skipped, because another job was timing the GPU): 286 passed,
+  502 skipped. The earlier 906 passed / 42 skipped included the GPU tests, which were not run this time.
+- On the T9 so far: only TINY through the CLI on the CPU (init, 2 steps with `--accum 2 --opt muon4`, then 1
+  resumed step: 463,685 bytes written per step). The 0.6B smoke run was skipped because another GPU job
+  was running.
+
+### Milestone B: 7B config and arithmetic (NOT measured)
+**7B = Qwen3 architecture with Qwen2.5-7B's dimensions**, checked against
+`huggingface.co/Qwen/Qwen2.5-7B/raw/main/config.json` on 2026-12-12: hidden 3584, 28 layers,
+intermediate 18944, 28 heads (head_dim 128), 4 KV heads, vocab 152064, **untied** embeddings, rope_theta
+1e6. Like the 3B, it uses the Qwen3 block (q/k norms, no qkv bias) and random init only.
+**7,615,494,656 parameters from the shapes**: 28 × 233,053,440 per layer, plus embedding and lm_head of
+544,997,376 each. Qwen2.5-7B is 7.61 B. For comparison, Qwen3-8B's config (36 layers, hidden 4096,
+intermediate 12288, 32/8 heads, untied) was also checked; it is not used here.
+
+All of the following is **arithmetic from the shapes** (`python -m arena.stream_ft --arith --config 7b`).
+The shard bytes are exact for the store format (headers and alignment included). The embedding and head
+always use 8-bit Adam, as in `muon_factory`.
+
+| optimizer | layer weights + state, per layer (GB) | resident: embed + head + norm, weights + state (GB) | read / step (GB) | written / step (GB) |
+|---|---|---|---|---|
+| 8-bit Adam | 0.466 + 0.495 | 4.50 | 39.5 | 31.4 |
+| 8-bit Muon | 0.466 + 0.248 | 4.50 | 32.6 | 24.5 |
+| 4-bit Muon | 0.466 + 0.124 | 4.50 | 29.1 | 21.0 |
+
+**RAM resident set while streaming (GB, arithmetic)**. The sum is: resident groups, plus 3 layers (weights +
+state) in flight (computing, read-ahead, one queued write-back; the defaults allow up to 4, so use
+`--max-pending-writes 1` at 7B), plus activations, plus gradient sums. Activations are the saved layer
+inputs (L × tokens × D × 2 B), plus one 2k-token micro-batch's bf16 logits and ~9 [n, F] MLP-vjp
+temporaries. Gradient sums apply only for accum > 1: one layer plus the [V, D] head, in fp32 (3.11 GB;
+half with `--accum-dtype bfloat16`). Not counted: the MLX cache, compiled kernels, attention
+temporaries, Python, the OS.
+
+| optimizer | 2k tokens (accum 1) | 4k (accum 2) | 8k (accum 4) | 16k (accum 8) |
+|---|---|---|---|---|
+| 8-bit Adam | 9.1 | 12.6 | 13.5 | 15.1 |
+| 8-bit Muon | 8.4 | 11.9 | 12.7 | 14.4 |
+| 4-bit Muon | 8.0 | 11.5 | 12.3 | 14.0 |
+| of which activations | 1.73 | 2.14 | 2.97 | 4.61 |
+
+On paper this is tight on a 16 GB machine beyond 2k tokens. The two biggest levers are streaming the
+embedding and head too (−4.5 GB resident, +4.5 GB read per step) and bf16 gradient sums (−1.6 GB).
+
+**Step-time bounds and wear (s; arithmetic)**. I/O time = (read + written) / bandwidth; the link is one
+device, so reads and writes share it. Compute = model FLOPs / (3.65 TFLOP/s measured bf16 peak × MFU).
+The "overlap" bound is max(I/O, compute at 30% MFU), roughly where the in-RAM 3B ran (27.6% at 4k). The
+"serial" bound is their sum. TB/day = bytes written per step × steps per day at the overlap bound, i.e.
+the most wear, from running non-stop. The bandwidths are assumptions: 34 MB/s is the T9's measured write
+rate at USB 2.0; 1 and 2 GB/s are round numbers for 10 and 20 Gb/s USB, not measurements.
+
+| optimizer, tokens | compute @100% / @30% MFU | 34 MB/s: I/O; overlap–serial; TB/day | 1 GB/s: I/O; overlap–serial; TB/day | 2 GB/s: I/O; overlap–serial; TB/day |
+|---|---|---|---|---|
+| 8-bit Adam, 2k | 25 / 82 | 2086; 2086–2168; 1.3 | 71; 82–153; 33.2 | 35; 82–117; 33.2 |
+| 8-bit Adam, 4k | 50 / 168 | 2086; 2086–2254; 1.3 | 71; 168–239; 16.2 | 35; 168–204; 16.2 |
+| 8-bit Adam, 8k | 106 / 355 | 2086; 2086–2440; 1.3 | 71; 355–425; 7.7 | 35; 355–390; 7.7 |
+| 8-bit Adam, 16k | 235 / 783 | 2086; 2086–2869; 1.3 | 71; 783–854; 3.5 | 35; 783–818; 3.5 |
+| 8-bit Muon, 2k | 25 / 82 | 1678; 1678–1760; 1.3 | 57; 82–139; 25.9 | 29; 82–110; 25.9 |
+| 8-bit Muon, 16k | 235 / 783 | 1678; 1678–2461; 1.3 | 57; 783–840; 2.7 | 29; 783–812; 2.7 |
+| 4-bit Muon, 2k | 25 / 82 | 1474; 1474–1556; 1.2 | 50; 82–132; 22.2 | 25; 82–107; 22.2 |
+| 4-bit Muon, 4k | 50 / 168 | 1474; 1474–1642; 1.2 | 50; 168–218; 10.8 | 25; 168–193; 10.8 |
+| 4-bit Muon, 8k | 106 / 355 | 1474; 1474–1829; 1.2 | 50; 355–405; 5.1 | 25; 355–380; 5.1 |
+| 4-bit Muon, 16k | 235 / 783 | 1474; 1474–2257; 1.2 | 50; 783–833; 2.3 | 25; 783–808; 2.3 |
+
+What the arithmetic says:
+- At USB 2.0 a 7B step is ~25–35 minutes of pure I/O whatever the token count. That is why the speed
+  phase waits for the cable.
+- At 1–2 GB/s, I/O is hidden behind compute from 2k–4k tokens per step, if compute reaches ~30% MFU. That
+  is the point of accumulation: I/O per step is fixed, while compute grows with the tokens.
+- Wear is the real constraint. A 2k-token step that is I/O-bound at 1 GB/s writes ~22–33 TB/day of
+  continuous running. At 16k tokens it falls to 2–3.5 TB/day.
+- Compare these with the T9's rated endurance (TBW) before long runs; the rating was not checked here.
+  The projection uses the fastest possible step, so measured steps can only lower it, and the per-step
+  stderr line prints the measured value.
+
+### Milestone B: how to run the speed phase (after the cable swap)
+1. Connect the T9 with a 10/20 Gb/s USB-C cable to a port that supports it. System Information > USB >
+   PSSD T9 should show "Link Speed: 10 Gb/s" or "20 Gb/s".
+2. Stop other GPU and heavy-memory jobs.
+3. Check the drive: `.venv/bin/python scripts/ssd_bandwidth.py /Volumes/T9/metal-arena 4`, then put the
+   result in `results/ssd-t9.txt`.
+4. `.venv/bin/python scripts/stream_bench.py --dry-run` checks the link, the external disk and the free
+   space, and prints every command. Nothing is run.
+5. `.venv/bin/python scripts/stream_bench.py` (default 4-bit Muon; `--opt adam8|muon8`; `--configs`,
+   `--tokens`, `--extra "--max-pending-writes 1"`):
+   - It runs 0.6B → 1.7B → 3B → 7B at 2k/4k/8k/16k tokens per step (seq 2048, accum 1/2/4/8). Each cell
+     is 3 full runs (fresh process, 1 warm-up + 2 timed steps) and reports the median.
+   - A swap watchdog kills a run if swap-outs grow by more than 0.5 GB, records it, and skips that
+     config's larger token counts.
+   - It refuses to run if the T9's Link Speed is below 5 Gb/s.
+   - It writes every run and a median-of-3 line per cell to `results/train/stream-ft.jsonl`.
+   - Stores go to `/Volumes/T9/metal-arena/stream-bench/<config>-<opt>` and are deleted after each
+     config unless you pass `--keep-stores`. The 7B store is 42 GB (4-bit Muon) to 63 GB (8-bit Adam)
+     with both slots.
+6. Then report MFU and step time split into compute and stalls, MB/s against the measured drive
+   bandwidth, swap, and TB/day; compare the measured TB/day with the arithmetic above.
+
+Not done yet:
+- Speed measurements (they need the cable).
+- Streaming the embedding/head and their state (−4.5 GB RAM at 7B).
+- Learning shard layouts at store open, so the first resumed step also reads directly.
+- save_every > 1 (fewer saved inputs at long contexts).
+- A 7B loss run (small fine-tune versus the 0.6B/1.7B baselines).
+- GPU-side bitwise checks of the streamed step. The tests are CPU-only, so the direct-read path and the
+  fused Muon/Adam kernels together are untested on the GPU.
 
 ## Side tracks (cheap)
 - 7B QLoRA context-length push using our memory work (MLX-LM supports this already, so compare against it).
