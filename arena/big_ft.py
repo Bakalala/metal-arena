@@ -51,6 +51,18 @@ QWEN3_1_7B = dict(
     vocab_size=151936, max_position_embeddings=40960, rope_theta=1000000.0,
     tie_word_embeddings=True,
 )
+# "3B (Qwen3 architecture, Qwen2.5-3B dimensions)": Qwen3 has no 3B model, so this is
+# the Qwen3 block (q/k RMSNorm, no qkv bias) with Qwen/Qwen2.5-3B's config.json sizes
+# (from memory, not downloaded here). Random init only; there are no pretrained weights
+# with these exact shapes. Parameter count from these shapes: 3,085,855,744 (2.77 B
+# non-embedding: 36 layers x 77,074,688; embedding 311,164,928, tied). Qwen2.5-3B itself
+# is 3.09 B (its qkv biases instead of q/k norms differ by ~0.2 M).
+QWEN3_ARCH_3B = dict(
+    model_type="qwen3", hidden_size=2048, num_hidden_layers=36, intermediate_size=11008,
+    num_attention_heads=16, num_key_value_heads=2, head_dim=128, rms_norm_eps=1e-6,
+    vocab_size=151936, max_position_embeddings=32768, rope_theta=1000000.0,
+    tie_word_embeddings=True,
+)
 TINY = dict(  # tests / CPU smoke runs
     model_type="qwen3", hidden_size=64, num_hidden_layers=3, intermediate_size=128,
     num_attention_heads=4, num_key_value_heads=2, head_dim=16, rms_norm_eps=1e-6,
@@ -62,7 +74,7 @@ TINY = dict(  # tests / CPU smoke runs
 def configs():
     from arena.train_step import QWEN3_0_6B  # train_step imports nothing Metal at module level
 
-    return {"tiny": TINY, "0.6b": QWEN3_0_6B, "1.7b": QWEN3_1_7B}
+    return {"tiny": TINY, "0.6b": QWEN3_0_6B, "1.7b": QWEN3_1_7B, "3b": QWEN3_ARCH_3B}
 
 
 def build_model(config, dtype=mx.bfloat16, seed=0):
@@ -1162,7 +1174,7 @@ def run_one(a):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--config", default="1.7b", choices=["tiny", "0.6b", "1.7b"])
+    p.add_argument("--config", default="1.7b", choices=["tiny", "0.6b", "1.7b", "3b"])
     p.add_argument("--opt", default="adam8", choices=["adam8", "adam_bf16", "adam_fp32", "muon8", "muon_fp32"])
     p.add_argument("--loss", default="ce", choices=["ce", "cce", "cce_dev"])
     p.add_argument("--attn", default="mlx", choices=["mlx", "ours"])

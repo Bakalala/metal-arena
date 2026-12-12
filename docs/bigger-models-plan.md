@@ -1,6 +1,6 @@
 # Bigger models on a 16 GB Mac: plan
 
-Status: Milestone A in progress (first measured results below). The budget tables are paper arithmetic; measured rows are marked.
+Status: Milestone A: 1.7B full fine-tune runs in RAM; 3B (Qwen3 architecture, Qwen2.5-3B dimensions) does not fit without swapping (see "3B" below). The budget tables are paper arithmetic; measured rows are marked.
 Ground rules unchanged: measured numbers only, median of 3, honest failures, real-footprint + swap reported.
 
 ## Prerequisite: roofline baseline
@@ -163,6 +163,47 @@ Does 8-bit optimizer state change how training goes? And is Muon a better optimi
   - By arithmetic, the curve's 147 − 128 min gap is ~1.1 s per step (at batch 2 × 1,024, a different shape from these rows), about what the kernel saved here at 0.6B. Not measured: fp32 Muon was not rerun in this session, and the 1,000-step curve was not rerun with the kernel.
 - **Both fused 1.7B runs swapped (191 and 405 MB)**, though their footprint was ~0.4 GiB lower than the swap-free Python runs. System swap was already 4.3 GB in use before the A/B and 5.75 GB after, so this is probably background paging; not confirmed. The fused runs' step times stayed within 0.35 s of each other.
 - 8-bit Muon is still slower per step than 8-bit Adam (4.18 s at 0.6B, 21.4 s at 1.7B / 4k in the table above). Most of the rest is Newton–Schulz.
+
+### 3B (2026-12-12): does not fit without swapping
+
+**The model.** Qwen3 has no 3B size, so `--config 3b` is **"3B (Qwen3 architecture, Qwen2.5-3B dimensions)"**: the Qwen3 block that big_ft already trains (q/k RMSNorm, no qkv bias), with Qwen2.5-3B's sizes (hidden 2048, 36 layers, MLP 11008, 16 query heads, 2 KV heads, head dim 128, vocab 151,936, tied embeddings). Random init, as for the 1.7B rows.
+- Parameters, counted from the shapes: **3,085,855,744**. That is 36 layers × 77,074,688, plus the 311,164,928-parameter tied embedding, plus the final norm.
+
+**Memory by arithmetic** (not measured; [`memory_arithmetic`](../arena/big_ft.py), plus the same block layout for Muon's state). The same arithmetic for 1.7B matches the measured `static_bytes` to within 0.1 MB (7.098 GB with 8-bit Adam, 5.601 GB with 8-bit Muon).
+
+| piece | 1.7B | 3B |
+|---|---|---|
+| weights, bf16 | 3.44 GB | 6.17 GB |
+| 8-bit Adam state (2 × 1 B/param + 4 B per 64-block) | 3.66 GB | 6.56 GB |
+| **static, 8-bit Adam** | 7.10 GB (measured 7.10) | **12.73 GB** |
+| 8-bit Muon state: matrices (1 B/param + 4 B per 64-block) | 1.50 GB | 2.95 GB |
+| 8-bit Muon state: embedding (stays on 8-bit Adam) | 0.66 GB | 0.66 GB |
+| **static, 8-bit Muon** | 5.60 GB (measured 5.60) | **9.78 GB** |
+| saved layer inputs at 1k / 8k tokens | 0.12 / 0.94 GB | 0.15 / 1.21 GB |
+| one layer's gradients | 0.10 GB | 0.15 GB |
+
+For scale:
+- MLX reports a recommended Metal working set of 12.71 GB on this 16 GB M4.
+- The largest real footprint in these notes that ran swap-free was 9.91 GB (1.7B, 8-bit Adam, 8k, on a repeat run; the first run at that footprint swapped 1.26 GB).
+- So by arithmetic, 8-bit Adam's static state alone is already over the working set. 8-bit Muon's static state is 9.78 GB before any activations, recompute temporaries or runtime.
+
+**Measured** (one attempt; [`big-ft.jsonl`](../results/train/big-ft.jsonl); `--loss cce_dev --attn ours --cache-limit-mb 0 --steps 3 --warmup 1`, fused kernels on). A watchdog polled `sysctl vm.swapusage` every second and killed the run if used swap grew by more than 1 GB or passed 3 GB:
+
+| optimizer | tokens | result | system swap used |
+|---|---|---|---|
+| 8-bit Muon | 1,024 | **does not fit:** killed 93 s after launch, before any step finished | 1,451 → 2,815 MB (+1.36 GB) |
+| 8-bit Muon | 2,048–8,192 | not attempted (1k already swapped) | |
+| 8-bit Adam | 1,024 | not attempted (12.73 GB static by arithmetic, more than Muon's, which already swapped) | |
+
+- **A 3B full fine-tune does not fit in RAM on this 16 GB Mac with the current pieces.** Even 8-bit Muon at the shortest length pushed 1.36 GB to swap before its first step finished. No step finished, so there is no tok/s, MFU, MLX peak or footprint for 3B.
+- Some of that swap was other apps being paged out to make room: the Claude, ChatGPT and OneDrive apps were open, and their resident memory dropped after the run. It still wears the internal SSD, so by the rule here it counts as not fitting. The run was not repeated.
+- **For the record, the arithmetic was right about the totals:** 9.78 GB static for Muon, against a practical swap-free ceiling of about 10 GB in these runs. Activations at 1k are small (about 0.3 GB by arithmetic). The problem is the static state.
+- Ideas, none of them tested:
+  - One retry at 1k after a reboot, with other apps quit. This would show whether the ~1 GB of room that the apps take is the whole gap.
+  - Less optimizer state: 4-bit Muon momentum (−1.5 GB by arithmetic), or the embedding's Adam state in 4-bit.
+  - Streaming state from an external SSD, using Milestone B's machinery.
+  - The long-sequence options (`--layer-vjp split`, `--mlp-chunk`, `--save-every`) only trim activation peaks, which are small at 1k, so they were not tried.
+- **Milestone A's 3B goal is open.** 1.7B is the largest full fine-tune that runs here in RAM.
 
 ## Milestone B: full fine-tune of 7B streamed from an EXTERNAL SSD (demo)
 Hard rule: all write traffic goes to an external Thunderbolt/USB4 NVMe. The internal SSD is never used

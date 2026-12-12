@@ -14,7 +14,7 @@ import pytest  # noqa: E402
 from mlx.utils import tree_flatten  # noqa: E402
 
 from arena.big_ft import (  # noqa: E402
-    QWEN3_1_7B, TINY, Adam8bit, AdamTyped, LayerwiseTrainer, _Codec, build_model, ce_loss,
+    QWEN3_1_7B, QWEN3_ARCH_3B, TINY, Adam8bit, AdamTyped, LayerwiseTrainer, _Codec, build_model, ce_loss,
     memory_arithmetic, param_counts,
 )
 
@@ -468,3 +468,32 @@ def test_qwen3_1_7b_param_count():
     m = memory_arithmetic(QWEN3_1_7B, B=1, T=1024)
     assert m["weights"] == 2 * c["total"]
     assert m["adam_states_8bit"] < 0.55 * m["adam_states_bf16"]
+
+
+def test_qwen3_arch_3b_param_count_and_flops():
+    """3B config: Qwen3 block with Qwen2.5-3B sizes; the count is from the shapes."""
+    from arena.big_ft import configs
+    from arena.mfu import layer_weights, step_flops
+
+    assert configs()["3b"] is QWEN3_ARCH_3B
+    c = param_counts(QWEN3_ARCH_3B)
+    assert c["layer"] == 77_074_688 and c["L"] == 36
+    assert c["embed"] == 311_164_928
+    assert c["total"] == 3_085_855_744
+    # mfu counts the matmul weights (no norms) plus the tied head once
+    w = 36 * layer_weights(QWEN3_ARCH_3B) + c["embed"]
+    assert w == c["total"] - 36 * sum(c["layer_small"]) - c["D"]
+    T = 1024
+    attn = 3 * 2.0 * T * T * 16 * 128 * 36
+    assert step_flops("full", T, 1, QWEN3_ARCH_3B) == 6.0 * T * w + attn
+    m = memory_arithmetic(QWEN3_ARCH_3B, B=1, T=T)
+    assert m["weights"] == 2 * c["total"]
+    assert 2.12 * c["total"] < m["adam_states_8bit"] < 2.13 * c["total"]
+
+
+def test_qwen3_arch_3b_builds_one_layer_cpu():
+    """mlx-lm's Qwen3 accepts the 3B shapes (one layer, small vocab, so it stays cheap)."""
+    cfg = dict(QWEN3_ARCH_3B, num_hidden_layers=1, vocab_size=256)
+    model = build_model(cfg, mx.bfloat16)
+    n = sum(v.size for _, v in tree_flatten(model.parameters()))
+    assert n == param_counts(cfg)["total"]
