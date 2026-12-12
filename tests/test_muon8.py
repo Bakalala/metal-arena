@@ -201,3 +201,135 @@ def test_muon_factory_groups():
     for _ in range(4):
         out = tr.step(x[:, :-1], x[:, 1:])
     assert float(out["loss"]) < float(l0)
+
+
+# ---------------------------------------------------------------------------
+# 4-bit momentum (state_format "int4_linear" / "int4_log")
+# ---------------------------------------------------------------------------
+
+def test_pack4_roundtrip_and_zero_byte():
+    from arena.muon8 import pack4, unpack4
+    codes = mx.array([list(range(-7, 8)) + [0]] * 3, mx.int8)  # every code, 16 per row
+    packed = pack4(codes)
+    assert packed.dtype == mx.uint8 and packed.shape == (3, 8)
+    assert mx.array_equal(unpack4(packed), codes).item()
+    # element 2i -> low nibble, 2i+1 -> high nibble; sign-magnitude
+    assert pack4(mx.array([[3, -2]], mx.int8)).item() == 3 | ((8 | 2) << 4)
+    assert mx.array_equal(unpack4(mx.zeros((2, 4), mx.uint8)), mx.zeros((2, 8), mx.int8)).item()
+
+
+@pytest.mark.parametrize("shape,block", [((256, 128), 128), ((37, 29), 128), ((3, 7), 128), ((100, 130), 64)])
+def test_int4_state_bytes_per_param(shape, block):
+    m = Mats([shape])
+    o = Muon8bit(1e-2, state_format="int4_linear", block=block)
+    o.init(m.trainable_parameters())
+    n = math.prod(shape)
+    nb = -(-n // block)
+    st = o.state["ws"][0]
+    assert st["mq"].dtype == mx.uint8 and st["mq"].shape == (nb, block // 2)
+    assert sum(v.nbytes for v in st.values()) == nb * block // 2 + 4 * nb  # half a byte + fp32 scale per block
+    if n % block == 0:  # 0.5 + 4/128 = 0.53125 B/param at the default block
+        assert sum(v.nbytes for v in st.values()) == n * (0.5 + 4 / block)
+
+
+def test_int4_defaults_and_int8_unchanged():
+    assert Muon8bit(1e-2, state_format="int4_linear").codec.block == 128
+    assert Muon8bit(1e-2, state_format="int4_linear").codec.K == 7
+    assert math.isclose(Muon8bit(1e-2, state_format="int4_log").codec.R, math.log(10.0))
+    c8 = Muon8bit(1e-2).codec
+    assert (c8.block, c8.K, c8.R, c8.qdtype) == (64, 127, None, mx.int8)
+    c8l = Muon8bit(1e-2, state_format="int8_log").codec
+    assert (c8l.block, c8l.K) == (64, 127) and math.isclose(c8l.R, math.log(1e4))
+    with pytest.raises(ValueError):
+        Muon8bit(1e-2, state_format="int4_linear", block=63)
+
+
+def test_int4_log_levels():
+    c = Muon8bit(1e-2, state_format="int4_log", log_range=10.0).codec
+    lev = c._level(mx.arange(8).astype(mx.float32))
+    want = [0.0] + [10.0 ** (-(7 - k) / 6) for k in range(1, 8)]
+    assert all(math.isclose(a, b, rel_tol=1e-6) for a, b in zip(lev.tolist(), want))
+
+
+def test_int4_linear_one_encode_error_bound():
+    """One encode/decode: |error| <= blockmax / (2 * 7) per element (nearest of 15 levels)."""
+    o = Muon8bit(1e-2, state_format="int4_linear")
+    x = mx.random.normal((37, 29), key=mx.random.key(5)) * (10.0 ** mx.random.uniform(-3, 0, (37, 29), key=mx.random.key(6)))
+    q, s = o.encode_momentum(x)
+    err = mx.abs(o.decode_momentum({"mq": q, "ms": s}, x.shape) - x)
+    bmax = mx.repeat(s, o.codec.block)[: x.size].reshape(x.shape)
+    assert mx.all(err <= bmax / 14 * (1 + 1e-6)).item()
+
+
+@pytest.mark.parametrize("fmt", ["int4_linear", "int4_log"])
+def test_int4_momentum_tracks_fp32(fmt):
+    """Stored 4-bit momentum vs the fp32 one, same gradients.
+    Hard bound (linear): each re-encode errs by <= blockmax_t / 14, and an old error decays by mu
+    per step, so |m_q - m_f| <= sum_t mu^(T-t) * max|m_t| / 14 elementwise.
+    Statistical (both): after 20 steps of Gaussian gradients the relative norm error stays
+    < 0.5 and the cosine > 0.9 (measured 0.31-0.33 / 0.95; int8_linear: 0.016-0.017 / 1.00)."""
+    shapes = [(64, 32), (37, 29), (128, 128)]
+    q, f = Mats(shapes), Mats(shapes)
+    oq = Muon8bit(1e-2, state_format=fmt, compile=False)
+    of = Muon8bit(1e-2, state_format="fp32", compile=False)
+    mu = oq.momentum
+    bound = [0.0] * len(shapes)
+    for s in range(20):
+        g = grads_for(q, s)
+        prev = [oq.decode_momentum(oq.state["ws"][i], w.shape) if s else mx.zeros(w.shape)
+                for i, w in enumerate(q.ws)]
+        oq.update(q, g)
+        of.update(f, g)
+        for i in range(len(shapes)):
+            m_pre = mu * prev[i] + (1 - mu) * g["ws"][i]
+            bound[i] = mu * bound[i] + mx.abs(m_pre).max().item() / 14
+            if fmt == "int4_linear":
+                m_q = oq.decode_momentum(oq.state["ws"][i], shapes[i])
+                assert mx.abs(m_q - of.state["ws"][i]["m"]).max().item() <= bound[i] * (1 + 1e-4) + 1e-7
+    for i, w in enumerate(q.ws):
+        m_q = oq.decode_momentum(oq.state["ws"][i], w.shape)
+        m_f = of.state["ws"][i]["m"]
+        rel = (mx.linalg.norm(m_q - m_f) / mx.linalg.norm(m_f)).item()
+        cos = (mx.sum(m_q * m_f) / (mx.linalg.norm(m_q) * mx.linalg.norm(m_f))).item()
+        assert rel < 0.5 and cos > 0.9, (fmt, i, rel, cos)
+
+
+def test_int4_python_path_matches_manual_math():
+    """The Python path's 4-bit step = decode -> fp32 EMA -> encode -> pack, op for op."""
+    from arena.muon8 import pack4, unpack4
+    m = Mats([(37, 29)])
+    o = Muon8bit(1e-2, state_format="int4_linear", compile=False)
+    g = grads_for(m, 0)
+    o.update(m, g)
+    g2 = grads_for(m, 1)
+    st = o.state["ws"][0]
+    m_prev = o.codec.decode(unpack4(st["mq"]), st["ms"], (37, 29))
+    want_q, want_s = o.codec.encode(o.momentum * m_prev + (1 - o.momentum) * g2["ws"][0])
+    o.update(m, g2)
+    assert mx.array_equal(o.state["ws"][0]["mq"], pack4(want_q)).item()
+    assert mx.array_equal(o.state["ws"][0]["ms"], want_s).item()
+
+
+def test_muon_factory_int4_trains():
+    from arena.big_ft import Adam8bit, muon_factory
+    cfgd = dict(TINY, tie_word_embeddings=True, num_hidden_layers=2)
+    m = build_model(cfgd, mx.float32)
+    tr = LayerwiseTrainer(m, muon_factory(1e-3, "int4_linear", compile=False), compile=False)
+    assert isinstance(tr.opts["model.embed_tokens"], Adam8bit)
+    assert tr.opts["model.layers.0"].state_format == "int4_linear"
+    mx.random.seed(0)
+    x = mx.random.randint(0, V, (2, 17))
+    l0 = tr.step(x[:, :-1], x[:, 1:])["loss"]
+    for _ in range(4):
+        out = tr.step(x[:, :-1], x[:, 1:])
+    assert float(out["loss"]) < float(l0)
+
+
+@pytest.mark.parametrize("fmt,bits", [("int8_linear", 8), ("int4_linear", 4)])
+def test_muon_state_arithmetic_matches_allocated(fmt, bits):
+    from arena.big_ft import muon_factory, muon_state_arithmetic
+    cfgd = dict(TINY, tie_word_embeddings=True, num_hidden_layers=2, hidden_size=128, head_dim=32)
+    tr = LayerwiseTrainer(build_model(cfgd, mx.float32), muon_factory(1e-3, fmt, compile=False), compile=False)
+    x = mx.random.randint(0, V, (1, 9), key=mx.random.key(0))
+    tr.step(x[:, :-1], x[:, 1:])
+    assert tr.state_nbytes() == muon_state_arithmetic(cfgd, bits)["total"]

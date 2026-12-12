@@ -13,13 +13,32 @@ Here:
     "int8_linear" (default, as in 8-bit Muon): blocks of `block`, fp32 absmax scale,
         signed codes s*k/127 (big_ft._Codec with log_range=None);
     "int8_log": the log-spaced signed code that big_ft.Adam8bit uses for its m;
+    "int4_linear": 4-bit codes, two per byte, blocks of `block` (default 128), fp32
+        absmax scale, signed codes s*k/7, k in -7..7 (_Codec(bits=4)); 0.53 B/param;
+    "int4_log": the same layout with a log-spaced signed code: |k| = 1..7 ->
+        s * D^-((7-k)/6), k = 0 -> 0, with D = `log_range` (default 10 for int4: of
+        D = 10, 30, 100, 1000 it tracked fp32 momentum best on synthetic gradients, and
+        still no better than int4_linear, so int4_linear is the one to use);
     "fp32" / "bf16": unquantized.
+  4-bit packing (pack4 / unpack4): a sign-magnitude nibble per element (bit 3 = sign,
+  bits 0-2 = |k|), element 2i of a block in the low nibble of byte i, element 2i+1 in
+  the high nibble; an all-zero byte is two zeros, so zero-initialized state is m = 0.
+  Block size for int4: 128 (as for the first moment in 4-bit Adam, Li et al. 2023,
+  arXiv 2309.01507). At 4 bits the fp32 scale is a bigger share: 4/64 = 0.0625 B/param
+  at block 64 (+12.5% over the 0.5 B/param of codes) vs 0.031 at 128 (+6.25%); at 3B
+  that is 87 MB. On Gaussian synthetic momentum, one encode's relative error was 10.7%
+  at block 64 and 11.7% at 128.
+  Error at 4 bits is not small: re-encoding the EMA every step accumulates the rounding
+  noise (about sqrt(1 / (1 - mu^2)) ~ 3.2x one encode at mu = 0.95). On the synthetic
+  gradients above, the stored momentum ended ~38% (relative norm) off the fp32 one
+  (cosine 0.935), vs ~1.8% for int8_linear; stochastic rounding was worse (56%). Whether
+  that matters for training is what the loss curve measures.
   The update uses the fresh fp32 momentum; quantization error enters from the next
   step on (as in big_ft.Adam8bit).
-  fused: None (default) = for the int8 formats, decode + momentum + Nesterov blend +
-  re-encode run as one Metal kernel per matrix (arena/muon8_metal.py; bitwise equal to
-  the Python path in tests/test_muon8_metal.py) when the default device is a Metal GPU,
-  else the Python path below (the reference); True / False force it.
+  fused: None (default) = for the int8 and int4 formats, decode + momentum + Nesterov
+  blend + re-encode run as one Metal kernel per matrix (arena/muon8_metal.py; bitwise
+  equal to the Python path in tests/test_muon8_metal.py) when the default device is a
+  Metal GPU, else the Python path below (the reference); True / False force it.
 - Other parameters (norm weights, biases): AdamW with fp32 state (they are tiny).
 - The embedding and an untied lm_head should NOT be given to Muon (Muon's authors and
   mlx's docs say so): give those parameter groups big_ft.Adam8bit.
@@ -47,6 +66,25 @@ import mlx.optimizers as optim
 from arena.big_ft import _Codec
 
 NS_COEFFS = (3.4445, -4.7750, 2.0315)
+FORMATS = ("int8_linear", "int8_log", "int4_linear", "int4_log", "fp32", "bf16")
+DEFAULT_BLOCK = {8: 64, 4: 128}
+DEFAULT_LOG_RANGE = {8: 1e4, 4: 1e1}
+
+
+def pack4(codes):
+    """int8 codes [nb, block] in -7..7 -> uint8 [nb, block // 2]: sign-magnitude nibbles,
+    element 2i in the low nibble of byte i, element 2i+1 in the high nibble."""
+    c = codes.astype(mx.int32)
+    nib = mx.where(c < 0, (-c) | 8, c).astype(mx.uint8)
+    nib = nib.reshape(codes.shape[0], -1, 2)
+    return nib[..., 0] | (nib[..., 1] << 4)
+
+
+def unpack4(packed):
+    """uint8 [nb, block // 2] -> int8 codes [nb, block] in -7..7 (inverse of pack4)."""
+    nib = mx.stack([packed & 15, packed >> 4], axis=-1).reshape(packed.shape[0], -1)
+    mag = (nib & 7).astype(mx.int8)
+    return mx.where((nib & 8) > 0, -mag, mag)
 
 
 def newton_schulz5(X, steps=5, eps=1e-7):
@@ -71,10 +109,10 @@ def ns_flops(shape, steps=5):
 
 class Muon8bit(optim.Optimizer):
     def __init__(self, learning_rate, momentum=0.95, nesterov=True, ns_steps=5, weight_decay=0.0,
-                 scale="match_adam", state_format="int8_linear", block=64, log_range=1e4,
+                 scale="match_adam", state_format="int8_linear", block=None, log_range=None,
                  adam_betas=(0.9, 0.999), adam_eps=1e-8, compile=True, fused=None):
         super().__init__()
-        if state_format not in ("int8_linear", "int8_log", "fp32", "bf16"):
+        if state_format not in FORMATS:
             raise ValueError(f"state_format {state_format!r}")
         if scale not in ("match_adam", "mlx"):
             raise ValueError(f"scale {scale!r}")
@@ -83,8 +121,16 @@ class Muon8bit(optim.Optimizer):
         self.weight_decay, self.scale, self.state_format = weight_decay, scale, state_format
         self.adam_betas, self.adam_eps = tuple(adam_betas), adam_eps
         self.codec = None
-        if state_format.startswith("int8"):
-            self.codec = _Codec(True, block, None if state_format == "int8_linear" else log_range)
+        self.bits = {"int8": 8, "int4": 4}.get(state_format[:4])
+        if self.bits:
+            # block / log_range default per width: 64 / 1e4 for int8 (as before), 128 / 1e2 for int4
+            block = DEFAULT_BLOCK[self.bits] if block is None else block
+            if self.bits == 4 and block % 2:
+                raise ValueError(f"int4 needs an even block (got {block})")
+            R = None
+            if state_format.endswith("_log"):
+                R = DEFAULT_LOG_RANGE[self.bits] if log_range is None else log_range
+            self.codec = _Codec(True, block, R, bits=self.bits)
         self.fused = fused
         self._muon = mx.compile(self._muon_fn) if compile else self._muon_fn
         self._ns_step = mx.compile(self._ns_step_fn) if compile else self._ns_step_fn
@@ -101,10 +147,25 @@ class Muon8bit(optim.Optimizer):
         elif self.codec is not None:
             n = parameter.size
             nb = self.codec.nblocks(n)
-            state["mq"] = mx.zeros((nb, self.codec.block), self.codec.qdtype)
+            if self.bits == 4:
+                state["mq"] = mx.zeros((nb, self.codec.block // 2), mx.uint8)
+            else:
+                state["mq"] = mx.zeros((nb, self.codec.block), self.codec.qdtype)
             state["ms"] = mx.zeros((nb,), mx.float32)
         else:
             state["m"] = mx.zeros(parameter.shape, mx.float32 if self.state_format == "fp32" else mx.bfloat16)
+
+    def decode_momentum(self, state, shape):
+        """The stored momentum as fp32 in `shape` (quantized formats: decoded)."""
+        if self.codec is None:
+            return state["m"].astype(mx.float32)
+        q = unpack4(state["mq"]) if self.bits == 4 else state["mq"]
+        return self.codec.decode(q, state["ms"], shape)
+
+    def encode_momentum(self, m):
+        """fp32 momentum -> (codes, scales) as stored (int4: packed)."""
+        q, s = self.codec.encode(m)
+        return (pack4(q) if self.bits == 4 else q), s
 
     def state_bytes(self):
         from mlx.utils import tree_flatten
@@ -143,8 +204,9 @@ class Muon8bit(optim.Optimizer):
         if self.fused is not None:
             return self.fused
         try:
-            return (mx.default_device().type == mx.DeviceType.gpu and mx.metal.is_available()
-                    and self.codec.block % 32 == 0 and self.codec.block <= 256)
+            ok = (self.codec.block % 64 == 0 and self.codec.block <= 512) if self.bits == 4 else \
+                (self.codec.block % 32 == 0 and self.codec.block <= 256)
+            return mx.default_device().type == mx.DeviceType.gpu and mx.metal.is_available() and ok
         except Exception:  # noqa: BLE001
             return False
 
@@ -168,18 +230,16 @@ class Muon8bit(optim.Optimizer):
         if not self.is_matrix(parameter):
             return self._adamw(parameter, gradient, state, lr)
         if self._use_fused():
-            from arena.muon8_metal import muon8_momentum
+            from arena.muon8_metal import muon4_momentum, muon8_momentum
 
-            u, state["mq"], state["ms"] = muon8_momentum(
+            fn = muon4_momentum if self.bits == 4 else muon8_momentum
+            u, state["mq"], state["ms"] = fn(
                 gradient, state["mq"], state["ms"], self.codec, mu=self.momentum, nesterov=self.nesterov)
             return self._ns_step(parameter, u, lr)
-        if self.codec is not None:
-            m_prev = self.codec.decode(state["mq"], state["ms"], parameter.shape)
-        else:
-            m_prev = state["m"].astype(mx.float32)
+        m_prev = self.decode_momentum(state, parameter.shape)
         new_p, m = self._muon(parameter, gradient, m_prev, lr)
         if self.codec is not None:
-            state["mq"], state["ms"] = self.codec.encode(m)
+            state["mq"], state["ms"] = self.encode_momentum(m)
         else:
             state["m"] = m.astype(state["m"].dtype)
         return new_p

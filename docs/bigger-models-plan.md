@@ -1,6 +1,6 @@
 # Bigger models on a 16 GB Mac: plan
 
-Status: Milestone A: 1.7B full fine-tune runs in RAM; 3B (Qwen3 architecture, Qwen2.5-3B dimensions) does not fit without swapping (see "3B" below). The budget tables are paper arithmetic; measured rows are marked.
+Status: Milestone A: 1.7B full fine-tune runs in RAM; 3B (Qwen3 architecture, Qwen2.5-3B dimensions) does not fit without swapping, with 8-bit or 4-bit Muon momentum (see "3B" below). The budget tables are paper arithmetic; measured rows are marked.
 Ground rules unchanged: measured numbers only, median of 3, honest failures, real-footprint + swap reported.
 
 ## Prerequisite: roofline baseline
@@ -164,12 +164,41 @@ Does 8-bit optimizer state change how training goes? And is Muon a better optimi
 - **Both fused 1.7B runs swapped (191 and 405 MB)**, though their footprint was ~0.4 GiB lower than the swap-free Python runs. System swap was already 4.3 GB in use before the A/B and 5.75 GB after, so this is probably background paging; not confirmed. The fused runs' step times stayed within 0.35 s of each other.
 - 8-bit Muon is still slower per step than 8-bit Adam (4.18 s at 0.6B, 21.4 s at 1.7B / 4k in the table above). Most of the rest is Newton–Schulz.
 
+**4-bit Muon momentum** (`state_format="int4_linear"`, `--opt muon4`; [`arena/muon8.py`](../arena/muon8.py), [`arena/muon8_metal.py`](../arena/muon8_metal.py), 2026-12-12). Built to make room for 3B.
+- Format:
+  - Signed linear codes s·k/7 with k in −7..7, stored as sign-magnitude nibbles, two per byte (element 2i in the low nibble). An all-zero byte decodes to two zeros, so zero-initialized state is m = 0.
+  - One fp32 absmax scale per block of **128**. At 4 bits the scale is a bigger share than at 8: 0.0625 B/param at block 64 (+12.5% on the 0.5 B/param of codes) vs 0.031 at 128 (+6.25%), which is 87 MB at 3B. On synthetic Gaussian momentum, one encode's relative error was 10.7% at block 64 and 11.7% at 128. 128 is also the block 4-bit Adam uses for its first moment (Li et al. 2023, arXiv 2309.01507).
+  - State: **0.53 B/param** (8-bit: 1.06).
+  - `int4_log` (log-spaced levels, same layout) is also there. Of D = 10, 30, 100 and 1000, D = 10 tracked fp32 momentum best on synthetic gradients, and still no better than linear, so it was not run on the curve.
+- The error is not small at 4 bits. Re-encoding the EMA every step accumulates rounding noise, about √(1/(1−μ²)) ≈ 3.2× one encode at μ = 0.95. In the unit test (20 steps of Gaussian gradients) the stored momentum ends 31–33% (relative norm) off the fp32 momentum, with cosine 0.95. 8-bit linear ends 1.6–1.7% off. Stochastic rounding was worse (56% on synthetic data), so encoding stays round-to-nearest.
+- Kernel: the same single Metal pass as the 8-bit one (decode → EMA → Nesterov blend → re-encode). Each lane owns whole bytes, i.e. element pairs, so there are no partial-byte writes. It is **bitwise equal** to the Python path for u, codes and scales. Tested over 4 steps on odd sizes (including an odd element count), bf16/fp16/fp32, Nesterov on and off, linear and log codes, and blocks 64/128/256/512. It also matches for weights and all state over 10 optimizer steps, and for the trainer with fixed gradients. The existing 8-bit tests are unchanged and pass.
+- Tests: [`tests/test_muon8.py`](../tests/test_muon8.py) (CPU) covers state bytes per param, the pack/unpack round trip, the one-encode bound |err| ≤ blockmax/14, a tracking bound vs fp32 momentum (the accumulated per-step bound plus norm and cosine checks), state arithmetic = allocated bytes, and training. [`tests/test_muon8_metal.py`](../tests/test_muon8_metal.py) has 102 new GPU tests.
+
+**Loss curve, 4-bit vs 8-bit vs fp32 Muon.** Same setup as the curves above: 0.6B, batch 2 × 1,024, 1,000 steps, lr 3e-4, held-out every 50 steps ([`loss-curve-0.6b-muon4.jsonl`](../results/train/loss-curve-0.6b-muon4.jsonl)). One run each; the 4-bit run used the fused kernel. The chart above includes it.
+
+| held-out loss at step | fp32 Muon | 8-bit Muon | **4-bit Muon** | 4-bit − 8-bit | 8-bit Adam (log) |
+|---|---|---|---|---|---|
+| 100 | 2.899 | 2.894 | 3.014 | +0.120 | 3.302 |
+| 300 | 2.642 | 2.654 | 2.811 | +0.157 | 3.028 |
+| 500 | 2.083 | 2.083 | 2.200 | +0.117 | 2.665 |
+| 800 | 1.711 | 1.693 | 1.820 | +0.127 | 2.369 |
+| 950 | 1.788 | 1.757 | 1.887 | +0.130 | 2.390 |
+| 1000 | 1.160 | 1.164 | **1.277** | +0.113 | 1.887 |
+| wall time | 128 min | 147 min (Python momentum) | 126 min (fused) | | 75 min |
+
+- **4-bit momentum costs about 0.1 nats here, unlike 8-bit.**
+  - 4-bit Muon is above 8-bit Muon at all 20 eval points: +0.015 to +0.157, mean +0.10, and +0.11 to +0.14 over the last 300 steps.
+  - fp32 and 8-bit Muon stayed within −0.025 to +0.052 of each other.
+  - One run each. Run-to-run noise measured so far is 0.1–0.3 at step 1 (the eval points are correlated, so this isn't 20 independent samples). Late-run noise is unmeasured. So the gap is probably real but not pinned down; a second 4-bit run and a second 8-bit run would settle it.
+- **4-bit Muon still beats Adam by a wide margin:** 1.28 vs 1.89 held-out at step 1000, and it leads Adam at every eval point.
+- Wall time: 126 min, about the same as fp32 Muon (128). The 8-bit curve's 147 min predates its fused kernel.
+
 ### 3B (2026-12-12): does not fit without swapping
 
 **The model.** Qwen3 has no 3B size, so `--config 3b` is **"3B (Qwen3 architecture, Qwen2.5-3B dimensions)"**: the Qwen3 block that big_ft already trains (q/k RMSNorm, no qkv bias), with Qwen2.5-3B's sizes (hidden 2048, 36 layers, MLP 11008, 16 query heads, 2 KV heads, head dim 128, vocab 151,936, tied embeddings). Random init, as for the 1.7B rows.
 - Parameters, counted from the shapes: **3,085,855,744**. That is 36 layers × 77,074,688, plus the 311,164,928-parameter tied embedding, plus the final norm.
 
-**Memory by arithmetic** (not measured; [`memory_arithmetic`](../arena/big_ft.py), plus the same block layout for Muon's state). The same arithmetic for 1.7B matches the measured `static_bytes` to within 0.1 MB (7.098 GB with 8-bit Adam, 5.601 GB with 8-bit Muon).
+**Memory by arithmetic** (not measured; [`memory_arithmetic`](../arena/big_ft.py) and `muon_state_arithmetic`, which a unit test checks against the allocated optimizer state on a tiny model). The same arithmetic for 1.7B matches the measured `static_bytes` to within 0.1 MB (7.098 GB with 8-bit Adam, 5.601 GB with 8-bit Muon).
 
 | piece | 1.7B | 3B |
 |---|---|---|
@@ -179,6 +208,8 @@ Does 8-bit optimizer state change how training goes? And is Muon a better optimi
 | 8-bit Muon state: matrices (1 B/param + 4 B per 64-block) | 1.50 GB | 2.95 GB |
 | 8-bit Muon state: embedding (stays on 8-bit Adam) | 0.66 GB | 0.66 GB |
 | **static, 8-bit Muon** | 5.60 GB (measured 5.60) | **9.78 GB** |
+| 4-bit Muon state: matrices (0.5 B/param + 4 B per 128-block) | 0.75 GB | 1.47 GB |
+| **static, 4-bit Muon** (embedding still 8-bit Adam, 0.66 GB) | 4.85 GB | **8.31 GB** |
 | saved layer inputs at 1k / 8k tokens | 0.12 / 0.94 GB | 0.15 / 1.21 GB |
 | one layer's gradients | 0.10 GB | 0.15 GB |
 
@@ -200,10 +231,29 @@ For scale:
 - **For the record, the arithmetic was right about the totals:** 9.78 GB static for Muon, against a practical swap-free ceiling of about 10 GB in these runs. Activations at 1k are small (about 0.3 GB by arithmetic). The problem is the static state.
 - Ideas, none of them tested:
   - One retry at 1k after a reboot, with other apps quit. This would show whether the ~1 GB of room that the apps take is the whole gap.
-  - Less optimizer state: 4-bit Muon momentum (−1.5 GB by arithmetic), or the embedding's Adam state in 4-bit.
+  - Less optimizer state: 4-bit Muon momentum (−1.5 GB by arithmetic; tried below, still swaps), or the embedding's Adam state in 4-bit.
   - Streaming state from an external SSD, using Milestone B's machinery.
   - The long-sequence options (`--layer-vjp split`, `--mlp-chunk`, `--save-every`) only trim activation peaks, which are small at 1k, so they were not tried.
 - **Milestone A's 3B goal is open.** 1.7B is the largest full fine-tune that runs here in RAM.
+
+**Retry with 4-bit Muon momentum** (2026-12-12; `--opt muon4`, same flags; [`big-ft.jsonl`](../results/train/big-ft.jsonl)).
+- Setup:
+  - ChatGPT and OneDrive were quit first (Claude stayed open).
+  - Static weights + optimizer state by arithmetic: **8.31 GB**, 1.47 GB less than with 8-bit Muon.
+  - The watchdog was tightened: it polls `sysctl vm.swapusage` every 0.5 s and kills the run if used swap grows by more than 0.5 GB.
+
+| optimizer | tokens | result | system swap used | step times / MFU / footprint |
+|---|---|---|---|---|
+| 4-bit Muon | 1,024 | **does not fit:** killed 14 s after launch, before any step finished | 1,316 → 1,918 MB (+602 MB) | none (no step finished) |
+| 4-bit Muon | 2,048–8,192 | not attempted (1k already swapped) | | |
+
+- **3B still doesn't fit with 4-bit momentum.** Swap grew 0.6 GB within 14 s of launch, before any step finished (which phase was not recorded). Not repeated, per the internal-SSD rule.
+- After the kill, `vm_stat` showed 9.4 GB of free pages, with Claude, WindowServer and the system holding the rest. That is taken after the swap-out, so it's an upper bound on what was free during the run.
+- Extrapolating from the measured runs (arithmetic, not measured): runtime and activations added 1.06 GB over static at 0.6B / 2k and 1.69–1.74 GB at 1.7B / 4k (footprint − static, fused 8-bit Muon rows). So 3B at 1k needs roughly 8.31 + 1.1–1.7 ≈ 9.4–10.0 GB, about what is free with the desktop running.
+- What is left, none of it tested:
+  - The embedding's 0.66 GB of 8-bit Adam state: a factored second moment (Adafactor-style) would save ~0.33 GB by arithmetic, and 4-bit m with factored v ~0.5 GB. The embedding update path (split-embed row updates, in-place chunks) makes this more than a drop-in change.
+  - A run after a reboot with nothing else open.
+  - Streaming from an external SSD (Milestone B).
 
 ## Milestone B: full fine-tune of 7B streamed from an EXTERNAL SSD (demo)
 Hard rule: all write traffic goes to an external Thunderbolt/USB4 NVMe. The internal SSD is never used

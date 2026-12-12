@@ -133,9 +133,12 @@ class _Codec:
     0 or s/D (abs error <= s/(2D)); unsigned returns s/D (abs error <= s/D).
     """
 
-    def __init__(self, signed, block=64, log_range=1e4):
-        self.signed, self.block = signed, block
-        self.K = 127 if signed else 255
+    def __init__(self, signed, block=64, log_range=1e4, bits=8):
+        self.signed, self.block, self.bits = signed, block, bits
+        # bits=8: K = 127 / 255 as documented above. bits=4 (Muon8bit's int4 formats):
+        # K = 7 / 15, codes still returned one per int8/uint8 element (arena/muon8.py
+        # packs two per byte); the formulas above hold with 127 -> K, 126 -> K - 1.
+        self.K = (2 ** (bits - 1) - 1) if signed else (2 ** bits - 1)
         self.R = None if log_range is None else math.log(log_range)
         self.qdtype = mx.int8 if signed else mx.uint8
 
@@ -1057,6 +1060,24 @@ def param_counts(cfg):
     return dict(total=total, embed=embed, layer=layer, layer_big=big, layer_small=small, L=L, D=D, V=V, F=F)
 
 
+def muon_state_arithmetic(cfg, bits=8, block=None, adam_block=64):
+    """Optimizer-state bytes of muon_factory by arithmetic from the shapes (not measured):
+    Muon8bit momentum for the layer matrices (bits=8: 1 B/param + fp32 scale per 64-block;
+    bits=4: 0.5 B/param + fp32 scale per 128-block), fp32 AdamW m and v (8 B/param) for the
+    norm vectors, Adam8bit for the embedding (and an untied lm_head)."""
+    from arena.muon8 import DEFAULT_BLOCK
+    block = block or DEFAULT_BLOCK[bits]
+    c = param_counts(cfg)
+    L, D, V = c["L"], c["D"], c["V"]
+    mats = c["layer_big"] * L
+    nbm = [-(-n // block) for n in mats]
+    matrix = sum(nb * block * bits // 8 + 4 * nb for nb in nbm)
+    vectors = 8 * (sum(c["layer_small"]) * L + D)
+    heads = [c["embed"]] + ([] if cfg["tie_word_embeddings"] else [V * D])
+    embed = sum(2 * (-(-n // adam_block) * adam_block + 4 * -(-n // adam_block)) for n in heads)
+    return dict(matrix=matrix, vectors=vectors, embed=embed, total=matrix + vectors + embed)
+
+
 def memory_arithmetic(cfg, B=1, T=1024, param_bytes=2, block=64, min_8bit_size=4096):
     """Bytes per piece from the shapes alone. These are arithmetic, not measurements:
     they ignore MLX's allocator cache, compiled-kernel memory, fragmentation, attention
@@ -1075,6 +1096,8 @@ def memory_arithmetic(cfg, B=1, T=1024, param_bytes=2, block=64, min_8bit_size=4
         adam_states_fp32=8 * N,
         adam_states_bf16=4 * N,
         adam_states_8bit=adam8,
+        muon_states_8bit=muon_state_arithmetic(cfg, 8)["total"],
+        muon_states_4bit=muon_state_arithmetic(cfg, 4)["total"],
         grads_all_at_once=N * param_bytes,  # what nn.value_and_grad + optimizer.update holds
         grads_one_layer=c["layer"] * param_bytes,
         tied_head_grad_held=(V * D * param_bytes) if cfg["tie_word_embeddings"] else 0,
@@ -1117,6 +1140,8 @@ def run_one(a):
         "adam_bf16": lambda: AdamTyped(a.lr, state_dtype=mx.bfloat16, compile=a.compile),
         "adam_fp32": lambda: AdamTyped(a.lr, state_dtype=mx.float32, compile=a.compile),
         "muon8": muon_factory(a.lr, "int8_linear", compile=a.compile,
+                              fused={"auto": None, "on": True, "off": False}[a.muon_fused]),
+        "muon4": muon_factory(a.lr, "int4_linear", compile=a.compile,
                               fused={"auto": None, "on": True, "off": False}[a.muon_fused]),
         "muon_fp32": muon_factory(a.lr, "fp32", compile=a.compile),
     }[a.opt]
@@ -1175,7 +1200,7 @@ def run_one(a):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="1.7b", choices=["tiny", "0.6b", "1.7b", "3b"])
-    p.add_argument("--opt", default="adam8", choices=["adam8", "adam_bf16", "adam_fp32", "muon8", "muon_fp32"])
+    p.add_argument("--opt", default="adam8", choices=["adam8", "adam_bf16", "adam_fp32", "muon8", "muon4", "muon_fp32"])
     p.add_argument("--loss", default="ce", choices=["ce", "cce", "cce_dev"])
     p.add_argument("--attn", default="mlx", choices=["mlx", "ours"])
     p.add_argument("--attn-module", default="attention")
@@ -1194,7 +1219,7 @@ def main():
     p.add_argument("--fused", default="auto", choices=["auto", "on", "off"],
                    help="8-bit Adam via the fused Metal kernel (auto: on the GPU)")
     p.add_argument("--muon-fused", default="auto", choices=["auto", "on", "off"],
-                   help="--opt muon8: 8-bit momentum via the fused Metal kernel (auto: on the GPU)")
+                   help="--opt muon8/muon4: 8-/4-bit momentum via the fused Metal kernel (auto: on the GPU)")
     p.add_argument("--layer-vjp", default="whole", choices=["whole", "split"],
                    help="split: attention and MLP halves differentiated separately (less memory)")
     p.add_argument("--mlp-chunk", type=int, default=None,
