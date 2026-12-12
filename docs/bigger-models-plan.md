@@ -139,8 +139,30 @@ Does 8-bit optimizer state change how training goes? And is Muon a better optimi
 - **Muon's state is 1.4 GiB smaller at 1.7B,** and the footprint about 0.9 GiB lower at 4k.
 - **The cost is the orthogonalization:** +4.7 s per step at 0.6B and +24 s at 1.7B. By arithmetic, Newton–Schulz is ~1.1e13 and ~6.7e13 FLOPs per step, about 3.5 s and 22 s at the measured matmul peak.
   - That cost doesn't grow with tokens, so its share falls with longer sequences or bigger batches (1.7B: 2.1× slower at 4k, 1.5× at 8k).
-  - The 8-bit momentum's plain-MLX decode and encode add the rest: 8-bit Muon took 147 min against 128 min for fp32 Muon on the same curve. A fused kernel, as was done for 8-bit Adam, should remove most of that.
+  - The 8-bit momentum's plain-MLX decode and encode add the rest: 8-bit Muon took 147 min against 128 min for fp32 Muon on the same curve. The fused kernel below takes most of that back.
 - The 0.81 GB swapped at 8k came at a footprint below the swap-free 8-bit Adam 8k run, so it is probably background paging; not confirmed.
+
+**Fused 8-bit momentum kernel** ([`arena/muon8_metal.py`](../arena/muon8_metal.py), 2026-12-12):
+- What it does: one Metal pass per weight matrix replaces the plain-MLX decode → momentum → Nesterov blend → re-encode. It reads the gradient and the int8 codes + block scales and writes the new codes + scales and the Newton–Schulz input. It uses one simdgroup per 64-element block, as the 8-bit Adam kernel does, and supports both the linear and the log code. Newton–Schulz is unchanged.
+- How it's used: `Muon8bit(fused=None)` turns it on for the int8 formats when the GPU is the default device. `fused=True/False` overrides that, and the CLI flag is `--muon-fused auto|on|off`. The Python path stays as the reference.
+- Correctness: it is **bitwise equal** to the Python path. This holds for u, codes and scales over 4 steps, on sizes not divisible by 64, bf16/fp16/fp32 gradients, Nesterov on and off, and both codes. It also holds for weights and all state over 10 optimizer steps, and for the trainer's `muon_factory` optimizers on a tiny model with fixed gradients. Tests: [`tests/test_muon8_metal.py`](../tests/test_muon8_metal.py), 88 tests. As a check, replacing one multiply-add with an `fma` fails 56 of the 60 kernel tests. Full suite: 719 passed, 42 skipped.
+- Speed and memory: kernel off vs on, interleaved off/on/off/on in one session, one process per run, 3 timed steps per run; [`big-ft.jsonl`](../results/train/big-ft.jsonl):
+
+  | model, tokens | momentum | step times (s) | median step | tok/s | MFU | MLX peak | footprint | swapped |
+  |---|---|---|---|---|---|---|---|---|
+  | 0.6B, 2,048 | Python | 8.60, 8.68, 8.59 | 8.60 s | 238 | 27.9% | 2.92 GiB | 3.20 GiB | 0 |
+  | 0.6B, 2,048 | **fused** | 7.39, 7.40, 7.49 | **7.40 s** | 277 | 32.4% | 2.57 GiB | 2.84 GiB | 0 |
+  | 0.6B, 2,048 | Python | 8.62, 8.64, 8.78 | 8.64 s | 237 | 27.8% | 2.92 GiB | 3.20 GiB | 0 |
+  | 0.6B, 2,048 | **fused** | 7.68, 7.75, 7.79 | **7.75 s** | 264 | 31.0% | 2.57 GiB | 2.84 GiB | 0 |
+  | 1.7B, 4,096 | Python | 45.30, 45.52, 45.41 | 45.4 s | 90 | 29.0% | 6.89 GiB | 7.18 GiB | 0 |
+  | 1.7B, 4,096 | **fused** | 41.59, 41.77, 41.94 | **41.8 s** | 98 | 31.5% | 6.50 GiB | 6.83 GiB | 191 MB |
+  | 1.7B, 4,096 | Python | 45.21, 45.34, 45.20 | 45.2 s | 91 | 29.1% | 6.89 GiB | 7.20 GiB | 0 |
+  | 1.7B, 4,096 | **fused** | 41.61, 41.79, 41.63 | **41.6 s** | 98 | 31.6% | 6.50 GiB | 6.79 GiB | 405 MB |
+
+- **Faster by 0.9–1.2 s per step at 0.6B (−10 to −14%) and 3.4–3.8 s at 1.7B (−8%).** The ranges come from pairing each Python run with each fused run of the same size. The fused runs also use 0.35–0.39 GiB less MLX peak and 0.35–0.41 GiB less footprint, consistent with the fp32 decoded momentum and the encode temporaries no longer being materialized (not traced).
+  - By arithmetic, the curve's 147 − 128 min gap is ~1.1 s per step (at batch 2 × 1,024, a different shape from these rows), about what the kernel saved here at 0.6B. Not measured: fp32 Muon was not rerun in this session, and the 1,000-step curve was not rerun with the kernel.
+- **Both fused 1.7B runs swapped (191 and 405 MB)**, though their footprint was ~0.4 GiB lower than the swap-free Python runs. System swap was already 4.3 GB in use before the A/B and 5.75 GB after, so this is probably background paging; not confirmed. The fused runs' step times stayed within 0.35 s of each other.
+- 8-bit Muon is still slower per step than 8-bit Adam (4.18 s at 0.6B, 21.4 s at 1.7B / 4k in the table above). Most of the rest is Newton–Schulz.
 
 ## Milestone B: full fine-tune of 7B streamed from an EXTERNAL SSD (demo)
 Hard rule: all write traffic goes to an external Thunderbolt/USB4 NVMe. The internal SSD is never used

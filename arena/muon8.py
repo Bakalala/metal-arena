@@ -16,6 +16,10 @@ Here:
     "fp32" / "bf16": unquantized.
   The update uses the fresh fp32 momentum; quantization error enters from the next
   step on (as in big_ft.Adam8bit).
+  fused: None (default) = for the int8 formats, decode + momentum + Nesterov blend +
+  re-encode run as one Metal kernel per matrix (arena/muon8_metal.py; bitwise equal to
+  the Python path in tests/test_muon8_metal.py) when the default device is a Metal GPU,
+  else the Python path below (the reference); True / False force it.
 - Other parameters (norm weights, biases): AdamW with fp32 state (they are tiny).
 - The embedding and an untied lm_head should NOT be given to Muon (Muon's authors and
   mlx's docs say so): give those parameter groups big_ft.Adam8bit.
@@ -68,7 +72,7 @@ def ns_flops(shape, steps=5):
 class Muon8bit(optim.Optimizer):
     def __init__(self, learning_rate, momentum=0.95, nesterov=True, ns_steps=5, weight_decay=0.0,
                  scale="match_adam", state_format="int8_linear", block=64, log_range=1e4,
-                 adam_betas=(0.9, 0.999), adam_eps=1e-8, compile=True):
+                 adam_betas=(0.9, 0.999), adam_eps=1e-8, compile=True, fused=None):
         super().__init__()
         if state_format not in ("int8_linear", "int8_log", "fp32", "bf16"):
             raise ValueError(f"state_format {state_format!r}")
@@ -81,7 +85,9 @@ class Muon8bit(optim.Optimizer):
         self.codec = None
         if state_format.startswith("int8"):
             self.codec = _Codec(True, block, None if state_format == "int8_linear" else log_range)
+        self.fused = fused
         self._muon = mx.compile(self._muon_fn) if compile else self._muon_fn
+        self._ns_step = mx.compile(self._ns_step_fn) if compile else self._ns_step_fn
 
     # -- state ---------------------------------------------------------------
     @staticmethod
@@ -118,13 +124,29 @@ class Muon8bit(optim.Optimizer):
         m = mu * m_prev
         m = m + (1 - mu) * gf
         u = gf * (1 - mu) + m * mu if self.nesterov else m
+        return self._ns_step_fn(p, u.astype(g.dtype), lr), m
+
+    def _ns_step_fn(self, p, u, lr):
+        """p: parameter; u: Newton-Schulz input, parameter-shaped, in the gradient's dtype.
+        -> new p."""
         shape = p.shape
-        u2 = u.reshape(shape[0], -1).astype(g.dtype)
+        u2 = u.reshape(shape[0], -1)
         O = newton_schulz5(u2, self.ns_steps)
-        step = lr.astype(g.dtype) * self._step_scale(u2.shape)
+        step = lr.astype(u.dtype) * self._step_scale(u2.shape)
         if self.weight_decay:
             p = p * (1 - lr.astype(p.dtype) * self.weight_decay)
-        return p - step * O.reshape(shape), m
+        return p - step * O.reshape(shape)
+
+    def _use_fused(self):
+        if self.codec is None:
+            return False
+        if self.fused is not None:
+            return self.fused
+        try:
+            return (mx.default_device().type == mx.DeviceType.gpu and mx.metal.is_available()
+                    and self.codec.block % 32 == 0 and self.codec.block <= 256)
+        except Exception:  # noqa: BLE001
+            return False
 
     def _adamw(self, p, g, st, lr):
         b1, b2 = self.adam_betas
@@ -145,6 +167,12 @@ class Muon8bit(optim.Optimizer):
         lr = self.learning_rate
         if not self.is_matrix(parameter):
             return self._adamw(parameter, gradient, state, lr)
+        if self._use_fused():
+            from arena.muon8_metal import muon8_momentum
+
+            u, state["mq"], state["ms"] = muon8_momentum(
+                gradient, state["mq"], state["ms"], self.codec, mu=self.momentum, nesterov=self.nesterov)
+            return self._ns_step(parameter, u, lr)
         if self.codec is not None:
             m_prev = self.codec.decode(state["mq"], state["ms"], parameter.shape)
         else:

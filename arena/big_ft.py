@@ -606,16 +606,17 @@ def _call_factory(make_optimizer, name):
     return make_optimizer(name) if nparams >= 1 else make_optimizer()
 
 
-def muon_factory(lr, state_format="int8_linear", adam=None, compile=True):
+def muon_factory(lr, state_format="int8_linear", adam=None, compile=True, fused=None):
     """(group name) -> optimizer: Muon8bit (arena/muon8.py) for the decoder layers and the
-    final norm; `adam()` (default Adam8bit) for the embedding and an untied lm_head."""
+    final norm; `adam()` (default Adam8bit) for the embedding and an untied lm_head.
+    fused: Muon8bit's fused 8-bit momentum kernel (None = auto: on the GPU)."""
     from arena.muon8 import Muon8bit
     adam = adam or (lambda: Adam8bit(lr, compile=compile))
 
     def make(name):
         if name in ("model.embed_tokens", "lm_head"):
             return adam()
-        return Muon8bit(lr, state_format=state_format, compile=compile)
+        return Muon8bit(lr, state_format=state_format, compile=compile, fused=fused)
     return make
 
 
@@ -1103,7 +1104,8 @@ def run_one(a):
                                   fused={"auto": None, "on": True, "off": False}[a.fused]),
         "adam_bf16": lambda: AdamTyped(a.lr, state_dtype=mx.bfloat16, compile=a.compile),
         "adam_fp32": lambda: AdamTyped(a.lr, state_dtype=mx.float32, compile=a.compile),
-        "muon8": muon_factory(a.lr, "int8_linear", compile=a.compile),
+        "muon8": muon_factory(a.lr, "int8_linear", compile=a.compile,
+                              fused={"auto": None, "on": True, "off": False}[a.muon_fused]),
         "muon_fp32": muon_factory(a.lr, "fp32", compile=a.compile),
     }[a.opt]
     trainer = LayerwiseTrainer(model, make_opt, loss_fn=loss_fn, clip_norm=a.clip_norm, compile=a.compile,
@@ -1144,7 +1146,7 @@ def run_one(a):
     return dict(
         config=a.config, opt=a.opt, loss_impl=a.loss, attn=a.attn, seq=T, batch=B, dtype=a.dtype,
         compile=a.compile, stochastic=a.stochastic, clip_norm=a.clip_norm, params=n_params,
-        fused=a.fused, split_embed=a.split_embed, layer_vjp=a.layer_vjp, save_every=a.save_every,
+        fused=a.fused, muon_fused=a.muon_fused, split_embed=a.split_embed, layer_vjp=a.layer_vjp, save_every=a.save_every,
         mlp_chunk=a.mlp_chunk,
         step_s_median=med, step_s_all=times, tokens_per_s=(B * T / med) if med else None,
         peak_bytes=peak, static_bytes=static, warmup_s=warm_s,
@@ -1179,6 +1181,8 @@ def main():
                    help="update the tied embedding in one pass at the end (holds dW through the layers)")
     p.add_argument("--fused", default="auto", choices=["auto", "on", "off"],
                    help="8-bit Adam via the fused Metal kernel (auto: on the GPU)")
+    p.add_argument("--muon-fused", default="auto", choices=["auto", "on", "off"],
+                   help="--opt muon8: 8-bit momentum via the fused Metal kernel (auto: on the GPU)")
     p.add_argument("--layer-vjp", default="whole", choices=["whole", "split"],
                    help="split: attention and MLP halves differentiated separately (less memory)")
     p.add_argument("--mlp-chunk", type=int, default=None,
