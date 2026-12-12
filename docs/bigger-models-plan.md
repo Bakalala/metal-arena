@@ -227,6 +227,39 @@ Measure and report:
 Risks: external drive throughput (the enclosure matters), APFS caching inflating results (use F_NOCACHE),
 weights getting corrupted by an interrupted write-back (write to temp, then rename per layer).
 
+### Milestone B: code status (correctness only, no speed numbers yet)
+The external drive (Samsung T9, exFAT) is currently linked at USB 2.0, so nothing here is a speed result.
+- `arena/stream_ft.py`: `StreamStore` (per-layer shard files) + `StreamTrainer` (LayerwiseTrainer's step
+  with the decoder layers streamed). Every store path goes through `require_external_disk`; there is no
+  CLI bypass. Unit tests use a Python-only override confined to the temp directory and capped at 16 MiB.
+- Per layer: `layerNNN.w` (weights, model dtype) and `layerNNN.o` (optimizer state: 8-bit Adam codes +
+  fp32 scales, or Muon8bit's state). Embedding, final norm (and an untied head) stay in RAM and are
+  written each step. Forward reads layer i, computes, drops it (layer inputs kept); backward rereads
+  layer i + its state, recomputes, updates and writes both back. The last layer's weights are kept
+  from the forward, so a step reads 2L − 1 weight shards and L state shards, and writes 2L + 4 shards
+  plus a manifest.
+- Crash safety: A/B slots per step plus a manifest per slot, so a step either commits or leaves the
+  previous step intact. Each file is written to a temp file, synced, then renamed. The old
+  uncommitted file is unlinked first, because exFAT does not promise atomic rename-over. Default
+  sync is F_FULLFSYNC (also `fsync` and `none`). CRC32 per shard is checked against the manifest.
+  F_NOCACHE is set on every read and write descriptor.
+- Overlap: one reader thread works ahead along the step's read schedule (default 2 files, i.e. one
+  layer's weights + state). One writer thread takes write-backs, with up to 2 layers queued.
+  Per-step counters: compute, read stall, write stall, host copies, worker busy/fsync time, and bytes
+  and files read and written.
+- `tests/test_stream_ft.py` (CPU, TINY, 3 steps): streamed == in-RAM LayerwiseTrainer **bitwise** (weights,
+  optimizer state, loss, grad norm) for tied/untied, 8-bit Adam (incl. stochastic rounding), fp32 Adam,
+  Muon8bit, split vjp + MLP chunking + clipping, prefetch 0/2/5. Also covered: refusal of internal
+  paths, an interrupted write (the committed step stays byte-identical and the retry gives the same
+  result), leftovers from a killed writer, a torn manifest (falls back one step), a corrupted shard
+  (detected), and resume. One tiny test runs on the T9 when it is mounted.
+- On the T9 so far: only the TINY config through the CLI (CPU: init, 2 steps, then 1 resumed step).
+  That wrote 1,733,402 bytes over init + 2 steps, ~712 KB per step. The 0.6B smoke run was skipped
+  because another GPU job (a 0.6B loss curve) was running.
+- Not done yet: speed measurements (needs the USB4/TB cable), gradient accumulation inside the layer
+  loop, save_every > 1, zero-copy reads straight into MLX buffers (reads copy numpy -> MLX once), a
+  lock against two processes training one store, and the 7B config.
+
 ## Side tracks (cheap)
 - 7B QLoRA context-length push using our memory work (MLX-LM supports this already, so compare against it).
 - 7B 4-bit decode vs bandwidth roofline.
