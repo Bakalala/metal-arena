@@ -595,13 +595,39 @@ def _mlp_norm_bwd_fn(h, w, dy, dn, eps):
     return dh, dw
 
 
+def _call_factory(make_optimizer, name):
+    """make_optimizer() or make_optimizer(name), whichever it takes."""
+    import inspect
+    try:
+        nparams = len([q for q in inspect.signature(make_optimizer).parameters.values()
+                       if q.default is q.empty and q.kind in (q.POSITIONAL_ONLY, q.POSITIONAL_OR_KEYWORD)])
+    except (TypeError, ValueError):
+        nparams = 0
+    return make_optimizer(name) if nparams >= 1 else make_optimizer()
+
+
+def muon_factory(lr, state_format="int8_linear", adam=None, compile=True):
+    """(group name) -> optimizer: Muon8bit (arena/muon8.py) for the decoder layers and the
+    final norm; `adam()` (default Adam8bit) for the embedding and an untied lm_head."""
+    from arena.muon8 import Muon8bit
+    adam = adam or (lambda: Adam8bit(lr, compile=compile))
+
+    def make(name):
+        if name in ("model.embed_tokens", "lm_head"):
+            return adam()
+        return Muon8bit(lr, state_format=state_format, compile=compile)
+    return make
+
+
 class LayerwiseTrainer:
     """Full-parameter training step for an mlx-lm Qwen3-style Model (model.model has
     embed_tokens, layers, norm; lm_head if untied) without ever holding all gradients.
 
-    make_optimizer: () -> optimizer; one instance per parameter group ("model.embed_tokens",
-        "model.layers.<i>", "model.norm", "lm_head"), each updated as soon as its gradient
-        is complete. All instances step together, so step counts / schedules agree.
+    make_optimizer: () -> optimizer, or (group name) -> optimizer; one instance per parameter
+        group ("model.embed_tokens", "model.layers.<i>", "model.norm", "lm_head"), each
+        updated as soon as its gradient is complete. All instances step together, so step
+        counts / schedules agree. The one-argument form lets groups differ (muon_factory:
+        Muon for the layers, 8-bit Adam for the embedding and head).
     loss_fn: f(h [N, D], W [V, D], targets [N]) -> mean loss. Default ce_loss (plain MLX);
         metal_cce_loss() for our kernel on the GPU.
     clip_norm: None (default) or a per-group max L2 norm. NOT global-norm clipping: each
@@ -662,7 +688,7 @@ class LayerwiseTrainer:
         self.groups["model.norm"] = self.inner.norm
         if not self.tied:
             self.groups["lm_head"] = model.lm_head
-        self.opts = {k: make_optimizer() for k in self.groups} if make_optimizer else None
+        self.opts = {k: _call_factory(make_optimizer, k) for k in self.groups} if make_optimizer else None
         self._tmpl = self.inner.layers[0]
         self._keys = [k for k, _ in tree_flatten(self._tmpl.parameters())]
         self._norm_keys = [k for k, _ in tree_flatten(self.inner.norm.parameters())]
@@ -1077,6 +1103,8 @@ def run_one(a):
                                   fused={"auto": None, "on": True, "off": False}[a.fused]),
         "adam_bf16": lambda: AdamTyped(a.lr, state_dtype=mx.bfloat16, compile=a.compile),
         "adam_fp32": lambda: AdamTyped(a.lr, state_dtype=mx.float32, compile=a.compile),
+        "muon8": muon_factory(a.lr, "int8_linear", compile=a.compile),
+        "muon_fp32": muon_factory(a.lr, "fp32", compile=a.compile),
     }[a.opt]
     trainer = LayerwiseTrainer(model, make_opt, loss_fn=loss_fn, clip_norm=a.clip_norm, compile=a.compile,
                                split_embed=a.split_embed, layer_vjp=a.layer_vjp, save_every=a.save_every,
@@ -1133,7 +1161,7 @@ def run_one(a):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="1.7b", choices=["tiny", "0.6b", "1.7b"])
-    p.add_argument("--opt", default="adam8", choices=["adam8", "adam_bf16", "adam_fp32"])
+    p.add_argument("--opt", default="adam8", choices=["adam8", "adam_bf16", "adam_fp32", "muon8", "muon_fp32"])
     p.add_argument("--loss", default="ce", choices=["ce", "cce", "cce_dev"])
     p.add_argument("--attn", default="mlx", choices=["mlx", "ours"])
     p.add_argument("--attn-module", default="attention")

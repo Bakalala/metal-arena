@@ -44,7 +44,7 @@ Setup: [`arena/big_ft.py`](../arena/big_ft.py), a layer-wise backward that updat
 - **8-bit Adam is what makes it fit.** The same loop with bf16 Adam state runs out of memory at 1k tokens. Stock mlx-lm stores every gradient at once on top of that, so it needs strictly more.
 - **Memory before the trim:** 6.61 GiB static (weights plus 3.41 GiB of 8-bit Adam state), with the peak ~2.9 GiB above it even at 1k tokens. What that was is measured in the next section.
 - **8-bit Adam's cost before the kernel:** the update added about 1 s per step at 0.6B (5.42 vs 4.44 s; −18% tok/s at 2k).
-- **Loss:** 4 steps on random tokens give the same loss with bf16 and 8-bit states (12.434 → 12.165 for both). That says nothing about longer training, so a real loss-curve comparison is running (fp32 vs bf16 vs 8-bit state, plus linear 8-bit as a negative control; [`scripts/loss_curve.py`](../scripts/loss_curve.py)).
+- **Loss:** 4 steps on random tokens give the same loss with bf16 and 8-bit states (12.434 → 12.165 for both). That says nothing about longer training, The 1,000-step loss curves are in the optimizer section below.
 - The 1k swap (325 MiB) at the same footprint as the clean 2k/4k runs looks environmental; the machine held 3.5 GB of swap from earlier runs.
 
 ### Memory trim and a fused 8-bit Adam kernel (2026-12-11)
@@ -86,6 +86,51 @@ Setup: [`arena/big_ft.py`](../arena/big_ft.py), a layer-wise backward that updat
 - **8k is swap-free on a repeat run** (the first run swapped 1.26 GB at the same footprint).
 - **16k still swaps** (2.4 and 2.9 GB) even though its footprint (9.03 GiB) is below where 8k ran clean, so footprint alone doesn't explain the paging there. Not solved.
 - The GPU backward isn't run-to-run reproducible (it wasn't before these changes either), so the GPU equivalence tests feed fixed gradients. Tests: [`tests/test_big_ft.py`](../tests/test_big_ft.py) (CPU) and [`tests/test_adam8_metal.py`](../tests/test_adam8_metal.py) (GPU); full suite 617 passed, 42 skipped.
+
+### Optimizer state: loss curves, and 8-bit Muon (2026-12-11/12)
+
+Does 8-bit optimizer state change how training goes? And is Muon a better optimizer to quantize? Muon keeps one momentum and no second moment, the state the literature finds risky to quantize.
+
+**Setup** ([`scripts/loss_curve.py`](../scripts/loss_curve.py), [`loss-curve-0.6b.jsonl`](../results/train/loss-curve-0.6b.jsonl)):
+- Model and data: Qwen3-0.6B shapes from the same random init, trained on the same bytes of the Python standard library's source, in the same order. Batch 2 × 1,024 tokens, 1,000 steps, learning rate 3e-4 for every run, no schedule.
+- Held-out loss: 16 windows taken right after the training bytes, every 50 steps.
+- Muon: [`arena/muon8.py`](../arena/muon8.py) for the decoder layers, with the update scaled as in Moonlight so it shares Adam's learning rate. The embedding stays on 8-bit Adam.
+- One run per optimizer.
+
+![held-out loss vs step](img/loss-curves-0.6b.png)
+
+| held-out loss at step | fp32 Adam | bf16 Adam | 8-bit Adam (log) | 8-bit Adam (linear) | fp32 Muon | 8-bit Muon (linear) |
+|---|---|---|---|---|---|---|
+| 100 | 3.296 | 3.294 | 3.302 | 3.212 | 2.899 | 2.894 |
+| 300 | 3.106 | 3.116 | 3.028 | 3.082 | 2.642 | 2.654 |
+| 500 | 2.639 | 2.649 | 2.665 | | 2.083 | 2.083 |
+| 800 | 2.403 | 2.405 | 2.369 | | 1.711 | 1.693 |
+| 1000 | 1.914 | 1.952 | 1.887 | | 1.160 | 1.164 |
+| wall time | 75 min | 75 min | 75 min | 21 min (300 steps) | 128 min | 147 min |
+
+- **8-bit state changed nothing measurable,** for Adam or for Muon. The fp32, bf16 and 8-bit curves of each optimizer stay within ±0.08 of each other with no consistent order. Linear 8-bit Adam, run as a control expected to do worse, did not do worse over its 300 steps.
+- **Muon reached a much lower loss per step:** 1.16 against 1.89–1.95 at step 1000, and it led from step 50 on.
+- **Muon also won at matched wall time,** though by less: 8-bit Muon at step 500 (74 min) was at 2.08, while 8-bit Adam at step 950 (71 min) was at 2.39. The step-1000 points are left out of this comparison because both families drop there: the last training files sit next to the held-out bytes.
+- **Caveats:**
+  - One run each, one learning rate tuned for neither optimizer, and training from scratch rather than fine-tuning a pretrained model.
+  - The GPU backward isn't run-to-run reproducible, and that matters early: two identical runs gave held-out 8.48 and 8.58 after step 1 (a third run of linear 8-bit gave 8.26). Late-run noise hasn't been measured.
+  - So "Muon is better" holds here for this setup; it is not yet a general claim.
+
+**Speed and memory** (`--opt muon8`; one run of 3 timed steps per row, the 0.6B rows in the same session; [`big-ft.jsonl`](../results/train/big-ft.jsonl)):
+
+| model, tokens | optimizer | tok/s | step | optimizer state | real footprint | swapped |
+|---|---|---|---|---|---|---|
+| 0.6B, 2,048 | 8-bit Adam | 489 | 4.18 s | 1.18 GiB | 3.14 GiB | 0 |
+| 0.6B, 2,048 | 8-bit Muon | 232 | 8.83 s | 0.74 GiB | 3.23 GiB | 0 |
+| 1.7B, 4,096 | 8-bit Adam (row above) | 191 | 21.4 s | 3.41 GiB | 8.18 GiB | 0 |
+| 1.7B, 4,096 | 8-bit Muon | 90 | 45.5 s | 2.01 GiB | 7.27 GiB | 0 |
+| 1.7B, 8,192 | 8-bit Muon | 113 | 72.5 s | 2.01 GiB | 7.89 GiB | 0.81 GB |
+
+- **Muon's state is 1.4 GiB smaller at 1.7B,** and the footprint about 0.9 GiB lower at 4k.
+- **The cost is the orthogonalization:** +4.7 s per step at 0.6B and +24 s at 1.7B. By arithmetic, Newton–Schulz is ~1.1e13 and ~6.7e13 FLOPs per step, about 3.5 s and 22 s at the measured matmul peak.
+  - That cost doesn't grow with tokens, so its share falls with longer sequences or bigger batches (1.7B: 2.1× slower at 4k, 1.5× at 8k).
+  - The 8-bit momentum's plain-MLX decode and encode add the rest: 8-bit Muon took 147 min against 128 min for fp32 Muon on the same curve. A fused kernel, as was done for 8-bit Adam, should remove most of that.
+- The 0.81 GB swapped at 8k came at a footprint below the swap-free 8-bit Adam 8k run, so it is probably background paging; not confirmed.
 
 ## Milestone B: full fine-tune of 7B streamed from an EXTERNAL SSD (demo)
 Hard rule: all write traffic goes to an external Thunderbolt/USB4 NVMe. The internal SSD is never used

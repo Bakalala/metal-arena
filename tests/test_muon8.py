@@ -186,3 +186,18 @@ def test_ns_flops_arithmetic():
     assert ns_flops((2048, 6144)) == 5 * (4 * 2048 * 2048 * 6144 + 2 * 2048 ** 3)
     assert ns_flops((6144, 2048)) == ns_flops((2048, 6144))
     assert math.isclose(ns_flops((10, 10), steps=1), 6 * 1000)
+
+
+def test_muon_factory_groups():
+    from arena.big_ft import Adam8bit, muon_factory
+    cfgd = dict(TINY, tie_word_embeddings=True, num_hidden_layers=2)
+    m = build_model(cfgd, mx.float32)
+    tr = LayerwiseTrainer(m, muon_factory(1e-3, "int8_linear", compile=False), compile=False)
+    assert isinstance(tr.opts["model.embed_tokens"], Adam8bit)
+    assert all(isinstance(tr.opts[k], Muon8bit) for k in tr.opts if k != "model.embed_tokens")
+    mx.random.seed(0)
+    x = mx.random.randint(0, V, (2, 17))
+    l0 = tr.step(x[:, :-1], x[:, 1:])["loss"]
+    for _ in range(4):
+        out = tr.step(x[:, :-1], x[:, 1:])
+    assert float(out["loss"]) < float(l0)

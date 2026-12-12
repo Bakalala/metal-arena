@@ -43,7 +43,7 @@ def corpus_bytes(max_bytes: int) -> bytes:
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="0.6b")
-    p.add_argument("--opt", default="adam8", choices=["adam8", "adam8_linear", "adam_bf16", "adam_fp32"])
+    p.add_argument("--opt", default="adam8", choices=["adam8", "adam8_linear", "adam_bf16", "adam_fp32", "muon8", "muon_fp32"])
     p.add_argument("--seq", type=int, default=1024)
     p.add_argument("--batch", type=int, default=4)
     p.add_argument("--steps", type=int, default=300)
@@ -85,6 +85,9 @@ def main():
         "adam8_linear": lambda: big_ft.Adam8bit(a.lr, m_range=None, v_range=None),  # negative control
         "adam_bf16": lambda: big_ft.AdamTyped(a.lr, state_dtype=mx.bfloat16),
         "adam_fp32": lambda: big_ft.AdamTyped(a.lr, state_dtype=mx.float32),
+        # Muon (int8 linear / fp32 momentum) for the layers, Adam8bit for the embedding
+        "muon8": big_ft.muon_factory(a.lr, "int8_linear"),
+        "muon_fp32": big_ft.muon_factory(a.lr, "fp32"),
     }[a.opt]
     loss_fn = big_ft.ce_loss if a.loss == "ce" else big_ft.metal_cce_loss(module=f"arena.{a.loss}")
     tr = big_ft.LayerwiseTrainer(model, make_opt, loss_fn=loss_fn, compile=True)
